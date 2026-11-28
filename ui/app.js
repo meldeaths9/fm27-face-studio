@@ -1931,7 +1931,7 @@ function renderABKitThumbs() {
     if (AB.kitNum) { el.className = "abkitth n1"; el.innerHTML = AB.kitNumImg ? `<img src="${AB.kitNumImg}" title="${esc(AB.kitNumName)}">` : `<i class="kno">?</i>`; return; }
     const seen = new Map();
     for (const p of abTargets()) if (p.cuid && !seen.has(String(p.cuid))) seen.set(String(p.cuid), p.club || "");
-    if (!seen.size) { el.className = "abkitth n1"; el.innerHTML = `<i class="kno" title="사람을 고르면 그 구단 유니폼이 보여요">👕</i>`; return; }
+    if (!seen.size) { el.className = "abkitth n1"; el.innerHTML = `<i class="kno msg">사람을 고르면<br>그 구단 유니폼이<br>여기 보여요</i>`; return; }
     const r = await call("kit_thumbs", [...seen.keys()], AB.kitKind);
     if (!r || !r.items) return;
     const keys = [...seen.keys()].slice(0, 4);
