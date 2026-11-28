@@ -297,9 +297,9 @@
           <span class="hint" id="abTaskHint"></span></div>
         <label class="abtoggle" id="abRefRow"><span class="switch"><input type="checkbox" id="abRef"><i></i></span><span><b>지금 얼굴 참고하기</b><small>지금 사진을 보고 닮은 사람으로 그려요 (사진이 있는 사람만)</small></span></label>
         <div class="absec"><span class="lbl3">유니폼</span>
+          <div class="seg abseg4" id="abKitKind"><button data-v="home">홈</button><button data-v="away">원정</button><button data-v="third">서드</button><button data-v="none">안 입힘</button></div>
           <div class="abkitgrid"><div class="abkitctl">
           <div class="abkitrow"><input type="checkbox" id="abKit" checked hidden>
-            <div class="seg abseg4" id="abKitKind"><button data-v="home">홈</button><button data-v="away">원정</button><button data-v="third">서드</button><button data-v="none">안 입힘</button></div>
             <button class="btn sm kitother" id="abKitOther">👕 다른 유니폼 고르기</button></div>
           <span class="abkitpick" id="abKitPicked" hidden></span><span class="abkitnow" id="abKitNow"></span></div>
           <div class="abkitth" id="abKitThumbs"></div></div></div>
@@ -308,6 +308,8 @@
         <option value="celebrate">골 세리머니</option><option value="fist">주먹 쥐고 포효</option><option value="clap">박수</option><option value="point">동료 가리키기</option><option value="pass">패스</option><option value="run">질주</option>
         <option value="tackle">태클</option><option value="header">헤딩</option><option value="gk_hold">골키퍼 공 안고 서기</option><option value="gk_throw">골키퍼 공 던지기</option><option value="gk_shout">골키퍼 지시하기</option><option value="save">골키퍼 몸 날려 선방</option><option value="catch">골키퍼 높은 공 캐칭</option></select>
           <span class="hint">스태프·감독은 터치라인에서 지시하는 모습이에요</span></div>
+      </div>
+      <div class="abtplcol">
         <div class="absec grow abextra abtpl" id="abTplSec"><div class="wrow"><span class="lbl3 grow">기본 프롬프트 <small id="abTplWhat"></small></span><a id="abWebTplReset">처음대로</a></div>
           <span class="hint" id="abTplHint">그리기 도구를 고르면 그 도구에 쓰이는 프롬프트가 여기 나와요. 바로 고칠 수 있어요.</span>
           <textarea id="abWebTpl" disabled></textarea>

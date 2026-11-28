@@ -1212,3 +1212,13 @@ details.info .form { margin-top: 4px; }
 .tplvars .tv { font-family: Consolas, monospace; font-size: 11.5px; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); color: #cfd7ec; cursor: pointer; }
 .tplvars .tv small { font-family: inherit; color: var(--muted); font-size: 10.5px; }
 .tplvars .tv:hover { border-color: var(--accent); color: #fff; }
+/* AI로 그리기 4칸: 도구 | 설정 | 기본 프롬프트 | 사람 */
+.dlg.bulk.ab { width: min(1760px, 97vw); }
+.abtools { width: 300px; }
+.ableft { width: 420px; }
+.abtplcol { width: 360px; flex: none; overflow-y: auto; padding: 20px 22px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.abtplcol .abtpl { flex: 1; min-height: 0; }
+.abtplcol .abtpl textarea { flex: 1; min-height: 300px; }
+.abkitgrid { grid-template-columns: 1fr 150px; }
+.abkitth { width: 150px; height: 150px; }
+#abKitKind { align-self: flex-start; }
