@@ -60,11 +60,12 @@ end;
 
 // 설치 전에 남아 있는 앱(일꾼 포함)을 끈다. 꺼지지 않은 FMFaceStudio.exe 가 파일을 잡고 있으면
 // 조용한 설치(/SUPPRESSMSGBOXES)는 묻지 못하고 그냥 되돌려 버린다.
+// /T(자식까지)는 쓰지 않는다: 앱 안 업데이트에서는 이 설치 프로그램이 앱의 자식이라 같이 꺼져 버린다.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   rc: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM FMFaceStudio.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM FMFaceStudio.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
   Sleep(1000);
   Result := '';
 end;
