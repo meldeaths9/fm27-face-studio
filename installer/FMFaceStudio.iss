@@ -57,3 +57,14 @@ function NeedDesktopIcon: Boolean;
 begin
   Result := (not WizardSilent) and (not FileExists(ExpandConstant('{autodesktop}\FM Face Studio.lnk')));
 end;
+
+// 설치 전에 남아 있는 앱(일꾼 포함)을 끈다. 꺼지지 않은 FMFaceStudio.exe 가 파일을 잡고 있으면
+// 조용한 설치(/SUPPRESSMSGBOXES)는 묻지 못하고 그냥 되돌려 버린다.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  rc: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM FMFaceStudio.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Sleep(1000);
+  Result := '';
+end;

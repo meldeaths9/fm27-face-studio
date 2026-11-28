@@ -149,6 +149,8 @@ def main() -> None:
     except OSError:
         pass
     log.info("정상 종료")
+    logging.shutdown()
+    os._exit(0)        # 남은 스레드(창 부품·타이머) 때문에 보이지 않는 프로세스가 남아 업데이트를 막지 않게 바로 끝낸다
 
 
 if __name__ == "__main__":
