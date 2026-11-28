@@ -1125,7 +1125,7 @@ $("#btnSaveSettings").onclick = async () => {
   applyState(r);
   $("#mSettings").classList.remove("on");
   toast("설정을 저장했어요.", "ok", 2000);
-  if ($("#abModal").classList.contains("on") && !$("#abSetup").hidden) { delete $("#abWebTpl").dataset.loaded; renderABEngines(); }
+  if ($("#abModal").classList.contains("on") && !$("#abSetup").hidden) { delete $("#abWebTpl").dataset.loaded; AB.tplKey = null; renderABEngines(); }
 };
 $("#btnFolder").onclick = () => call("open_pack_dir");
 document.addEventListener("keydown", (e) => {
@@ -1758,6 +1758,7 @@ function renderABEngines() {
 function placeABEngine() {
   const eng = $("#abEngine").value;
   $$("#abEngCards .engc").forEach((c) => c.classList.toggle("on", c.dataset.id === eng));
+  loadABTpl();
   const box = $(`#abEngCards .engc[data-id="${eng}"] .engin`);
   if (!box) return;
   if (eng === "local" || eng === "local_adv") box.appendChild($("#abLocal"));
@@ -1864,14 +1865,16 @@ function renderABOpts() {
   $$("#abTask button").forEach((b) => b.classList.toggle("on", b.dataset.v === AB.task));
   $$("#abKitKind button").forEach((b) => b.classList.toggle("on", b.dataset.v === "none" ? !$("#abKit").checked : $("#abKit").checked && b.dataset.v === AB.kitKind));
   $("#abTaskHint").textContent = AB_TASK_HINT[AB.task] || "";
+  loadABTpl();
   $("#abRefRow").style.display = AB.task !== "kit" ? "" : "none";
   $$(".gzrow").forEach((r) => r.style.display = AB.task === "gunzo" ? "" : "none");
   $("#abKitNow").textContent = !$("#abKit").checked ? "지금: 유니폼 안 입힘 (구단 이름으로만)"
     : AB.kitNum ? `지금: ${AB.kitNumName} ${KIND_KO[AB.kitNumKind] || ""} (모두 같은 유니폼)` : `지금: 각자 구단 ${KIND_KO[AB.kitKind] || "홈"} 유니폼`;
   const kp = $("#abKitPicked");
   kp.hidden = !AB.kitNum;
-  if (AB.kitNum) kp.innerHTML = `${AB.kitNumImg ? `<img src="${AB.kitNumImg}">` : ""}<span>${esc(AB.kitNumName)} ${KIND_KO[AB.kitNumKind] || ""}</span><a id="abKitReset" title="구단 유니폼으로 되돌리기">✕</a>`;
+  if (AB.kitNum) kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`;
   const kr = $("#abKitReset"); if (kr) kr.onclick = () => { AB.kitNum = ""; renderABOpts(); };
+  renderABKitThumbs();
   $("#abKitKind").style.display = AB.kitNum ? "none" : "";
   renderABCost();
 }
@@ -1917,7 +1920,28 @@ function renderABPeople() {
   });
   renderABSum();
 }
+// 각자 구단 유니폼일 때: 고른 사람들 구단의 유니폼을 작게 보여 준다
+let kitThT = 0;
+function renderABKitThumbs() {
+  clearTimeout(kitThT);
+  kitThT = setTimeout(async () => {
+    const el = $("#abKitThumbs"); if (!el) return;
+    if (!$("#abKit").checked) { el.innerHTML = `<i class="kno">안 입힘</i>`; el.className = "abkitth n1"; return; }
+    if (AB.kitNum) { el.className = "abkitth n1"; el.innerHTML = AB.kitNumImg ? `<img src="${AB.kitNumImg}" title="${esc(AB.kitNumName)}">` : `<i class="kno">?</i>`; return; }
+    const seen = new Map();
+    for (const p of abTargets()) if (p.cuid && !seen.has(String(p.cuid))) seen.set(String(p.cuid), p.club || "");
+    if (!seen.size) { el.className = "abkitth n1"; el.innerHTML = `<i class="kno" title="사람을 고르면 그 구단 유니폼이 보여요">👕</i>`; return; }
+    const r = await call("kit_thumbs", [...seen.keys()], AB.kitKind);
+    if (!r || !r.items) return;
+    const keys = [...seen.keys()].slice(0, 4);
+    el.className = "abkitth n" + keys.length;
+    el.innerHTML = keys.map((c) => r.items[c] ? `<img src="${r.items[c]}" title="${esc(seen.get(c))} ${KIND_KO[AB.kitKind] || ""}">`
+      : `<i class="kno" title="${esc(seen.get(c))}: 유니폼 그림이 아직 없어요 (게임에서 구단 화면을 한 번 열면 모여요)">?</i>`).join("")
+      + (seen.size > 4 ? `<b class="kmore">+${seen.size - 4}</b>` : "");
+  }, 150);
+}
 function renderABSum() {
+  try { renderABKitThumbs(); } catch (_) { /* 무시 */ }
   const n = abTargets().length;
   $("#abPickSum").textContent = `지금 목록 ${AB.people.length}명 중 ${n}명${AB.total > AB.max ? ` · 목록이 ${AB.total.toLocaleString()}명이라 앞 ${AB.max}명만 보여요` : ""}`;
   renderABCost();
@@ -1963,7 +1987,7 @@ $("#abGo").onclick = async () => {
   const left = prev ? prev.counts.done : 0;
   if (left && !await confirmBox("새로 그리기", `지난번 그림 ${left}장이 지워져요. 대기열에 넣을 게 있으면 먼저 '보러 가기'에서 넣어 주세요.\n\n지우고 새로 그릴까요?`, "지우고 시작", true)) return;
   if (pr.kind === "paid" && !await confirmBox("요금 확인", `${list.length}명을 그려요. 예상 요금은 약 ${won(pr.won * list.length)}원이에요.\n\n요금은 API 키에 연결한 결제에서 빠져나가요. 시작할까요?`, "시작")) return;
-  const r = await call("batch_start", list, AB.task, { site: $("#abWebSite").value, local_model: AB.localModel || "std", engine: abEngId(), kit_kind: AB.kitKind, use_kit: $("#abKit").checked, ref: $("#abRef").checked, extra: $("#abExtra").value, action: $("#abAction").value, banner: "none", deco: {}, kit_num: AB.kitNum, kit_num_kind: AB.kitNumKind });
+  const r = await call("batch_start", list, AB.task, { site: $("#abWebSite").value, local_model: AB.localModel || "std", engine: abEngId(), kit_kind: AB.kitKind, use_kit: $("#abKit").checked, ref: $("#abRef").checked, extra: "", action: $("#abAction").value, banner: "none", deco: {}, kit_num: AB.kitNum, kit_num_kind: AB.kitNumKind });
   if (!r) return;
   if (r.error === "need_key") { toast("연결 정보가 없어요. 설정에서 넣어 주세요.", "err"); $("#abModal").classList.remove("on"); openSettings(r.engine); return; }
   if (r.skipped) toast(`지금 사진이 없는 ${r.skipped}명은 빼고 그려요.`, "info", 3500);
@@ -1976,26 +2000,51 @@ function renderABWebSet() {
   const ws = $("#abWebSite"), cur = ws.value || S.settings.web_site || "web_gemini";
   ws.innerHTML = S.ai.filter((a) => a.group === "free_web").map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("");
   ws.value = [...ws.options].some((o) => o.value === cur) ? cur : "web_gemini";
-  if (!$("#abWebTpl").dataset.loaded) {
-    call("prompt_default").then((r) => {
-      if (!r) return;
-      AB.tplDefault = r.ko;
-      $("#abWebTpl").value = r.template || r.ko;
-      $("#abWebTpl").dataset.loaded = "1";
-    });
-  }
 }
 $("#abWebSite").onchange = () => { S.settings.web_site = $("#abWebSite").value; };
+
+/* ---------------- 기본 프롬프트 (도구 + 결과물마다 따로) */
+const TPL_TASK = { face: "증명사진", kit: "유니폼만", gunzo: "건조" };
+function abTplKey() {
+  const e = abEngId();
+  if (!e) return "";
+  return (e === "local" ? "local_" : "api_") + (AB.task || "face");
+}
 let tplTimer = 0;
+async function loadABTpl() {
+  const key = abTplKey(), ta = $("#abWebTpl");
+  if (AB.tplKey === key && ta.dataset.loaded) return;
+  clearTimeout(tplTimer); AB.tplKey = key; delete ta.dataset.loaded;
+  if (!key) { ta.value = ""; ta.disabled = true; $("#abTplWhat").textContent = ""; $("#abTplVars").innerHTML = ""; $("#abTplHint").hidden = false; return; }
+  const r = await call("prompt_tpl", key);
+  if (!r || r.error || AB.tplKey !== key) return;
+  AB.tplDefault = r.default;
+  ta.value = r.text; ta.disabled = false; ta.dataset.loaded = "1";
+  $("#abTplHint").hidden = true;
+  $("#abTplWhat").textContent = `· ${key.startsWith("local") ? "내 PC" : "API·웹사이트"} ${TPL_TASK[AB.task] || ""}`;
+  $("#abTplVars").innerHTML = `<span class="hint">칸을 누르면 넣어져요 · 사람마다 값이 들어가요</span>` +
+    r.vars.map(([k, t]) => `<button class="tv" data-v="{${k}}" title="${esc(t)}">{${k}} <small>${esc(t)}</small></button>`).join("");
+  $$("#abTplVars .tv").forEach((b) => b.onclick = () => {
+    const v = b.dataset.v, a = ta.selectionStart ?? ta.value.length, z = ta.selectionEnd ?? a;
+    ta.value = ta.value.slice(0, a) + v + ta.value.slice(z); ta.focus(); ta.selectionStart = ta.selectionEnd = a + v.length;
+    ta.dispatchEvent(new Event("input"));
+  });
+}
 $("#abWebTpl").addEventListener("input", () => {
+  const key = AB.tplKey; if (!key) return;
   clearTimeout(tplTimer);
   tplTimer = setTimeout(() => {
-    const v = $("#abWebTpl").value.trim();
-    const t = v === (AB.tplDefault || "").trim() ? "" : v;
-    S.settings.prompt_template = t; call("save_settings", { prompt_template: t });
+    call("prompt_tpl_set", key, $("#abWebTpl").value);
+    if (key === "api_face") S.settings.prompt_template = $("#abWebTpl").value.trim() === (AB.tplDefault || "").trim() ? "" : $("#abWebTpl").value.trim();
   }, 600);
 });
-$("#abWebTplReset").onclick = () => { $("#abWebTpl").value = AB.tplDefault || ""; S.settings.prompt_template = ""; call("save_settings", { prompt_template: "" }); };
+$("#abWebTplReset").onclick = () => {
+  if (!AB.tplKey) return;
+  $("#abWebTpl").value = AB.tplDefault || "";
+  call("prompt_tpl_set", AB.tplKey, "");
+  if (AB.tplKey === "api_face") S.settings.prompt_template = "";
+  toast("처음 프롬프트로 돌렸어요", "info", 1500);
+};
 
 function abWebSet(on) {
   ["#abWSkip", "#abWPrev", "#abWNext", "#abWDone"].forEach((k) => $(k).hidden = !on);

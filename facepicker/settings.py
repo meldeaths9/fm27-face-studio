@@ -111,6 +111,7 @@ class Settings:
         self.follow_save: bool = False    # 게임의 '가장 최근 세이브'를 자동으로 따라가기 (기본: 끔)
         self.output_size: int = 512
         self.prompt_template: str = ""     # 비어 있으면 기본 프롬프트(언어별)
+        self.prompt_tpls: dict = {}        # 고친 프롬프트 틀: api_kit · api_gunzo · local_face · local_kit · local_gunzo (api_face 는 prompt_template)
         self.prompt_lang: str = "ko"       # ko / en (클라우드플레어는 항상 영어)
         self.expression: str = "random"
         self.ref_mode: str = "game"        # game: 참고 사진이 게임 3D 얼굴(느슨하게) / photo: 실제 사진(그대로)

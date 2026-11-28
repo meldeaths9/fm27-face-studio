@@ -3,6 +3,30 @@ from __future__ import annotations
 
 import random
 
+
+class _Keep(dict):
+    """틀에 모르는 {칸}이 있으면 지우지 않고 그대로 둔다."""
+    def __missing__(self, k):
+        return "{" + k + "}"
+
+
+def fill(tpl: str, vars_: dict) -> str:
+    try:
+        text = tpl.format_map(_Keep(vars_))
+    except (ValueError, IndexError):
+        text = tpl
+    while "  " in text:
+        text = text.replace("  ", " ")
+    return text.strip()
+
+
+def common_vars(person: dict, lang: str, club: str = "") -> dict:
+    from . import appearance
+    age = str(person.get("age", "")).strip()
+    return {"name": str(person.get("name", "")).strip(), "club": club or str(person.get("club", "")).strip(),
+            "age": age, "nationality": str(person.get("nationality", "")).strip(),
+            "look": appearance.look_text(person, lang) or str(person.get("look_guess", ""))}
+
 # 사용자가 직접 만든 템플릿에서 쓸 수 있는 자리: {ref} {subject} {outfit} {expression} {badge_note}
 #   {role} {name} {club} {age} {age_text} {nationality} {nationality_text}
 FACE = {
@@ -209,18 +233,13 @@ def face_prompt(person: dict, *, lang: str, template: str, has_ref: bool, has_ki
         "role": role, "name": str(person.get("name", "")).strip(), "club": club, "age": age,
         "age_text": (f"{age}세" if lang == "ko" else f"{age} years old") if age else "",
         "nationality": nat, "nationality_text": nat,
+        "look": common_vars(person, lang)["look"],
     }
     tpl = template.strip() or FACE[lang]
-    try:
-        text = tpl.format(**vars_)
-    except (KeyError, IndexError, ValueError):
-        text = tpl
-    while "  " in text:
-        text = text.replace("  ", " ")
-    return text.strip(), expr
+    return fill(tpl, vars_), expr
 
 
-def uniform_prompt(person: dict, *, lang: str, has_kit: bool, club_hint: str) -> str:
+def uniform_prompt(person: dict, *, lang: str, has_kit: bool, club_hint: str, template: str = "") -> str:
     lang = "en" if lang == "en" else "ko"
     club = club_text(str(person.get("club", "")), club_hint, lang)
     if has_kit:
@@ -229,7 +248,7 @@ def uniform_prompt(person: dict, *, lang: str, has_kit: bool, club_hint: str) ->
         kit = f"{club}의 현재 홈 유니폼" if lang == "ko" else f"the current home football kit of {club}"
     else:
         kit = "무지 어두운색 축구 훈련복" if lang == "ko" else "a plain dark football training top"
-    return UNIFORM[lang].format(kit_text=kit)
+    return fill(template.strip() or UNIFORM[lang], {**common_vars(person, lang, club), "kit_text": kit})
 
 
 def strip_ref(text: str) -> str:
@@ -282,6 +301,8 @@ GUNZO = {
 }
 
 
+GUNZO_TPL = {k: v + " {rules}" for k, v in GUNZO.items()}
+
 LOCAL_ACTIONS = ["celebrate", "run", "fist", "clap", "point"]    # 그림도구: 다리를 안 쓰는 상체 동작만
 
 
@@ -322,7 +343,7 @@ def youth_text(person: dict, lang: str) -> str:
 
 
 def gunzo_prompt(person: dict, *, lang: str, has_ref: bool, ref_mode: str, has_kit: bool, action: str,
-                 club_hint: str, local: bool = False) -> tuple[str, str]:
+                 club_hint: str, local: bool = False, template: str = "") -> tuple[str, str]:
     """(프롬프트, 고른 동작)"""
     lang = "en" if lang == "en" else "ko"
     ko = lang == "ko"
@@ -349,16 +370,14 @@ def gunzo_prompt(person: dict, *, lang: str, has_ref: bool, ref_mode: str, has_k
         "realism": REALISM[lang],
         "badge_note": (" (유니폼의 엠블럼과 스폰서는 괜찮아요)" if ko else " (the kit's badge and sponsor are fine)") if badge_ok else "",
     }
-    text = GUNZO[lang].format(**vars_)
     i = 0 if ko else 1
-    text += " " + FACE_CLEAR[i]
+    rules = FACE_CLEAR[i]
     if act in ("save", "catch", "gk_hold", "gk_throw", "gk_shout"):
-        text += GK_FACE[i]
+        rules += GK_FACE[i]
     if local:                       # 내 PC 그림도구: 다리를 자주 틀려서 아예 안 나오게, 나이는 더 세게
-        text += WAIST_UP[i] + youth_text(person, lang)
-    while "  " in text:
-        text = text.replace("  ", " ")
-    return text.strip(), act
+        rules += WAIST_UP[i] + youth_text(person, lang)
+    vars_.update(common_vars(person, lang, club), rules=rules, subject=subject)
+    return fill(template.strip() or GUNZO_TPL[lang], vars_), act
 
 
 def pos_label(person: dict) -> str:
@@ -399,34 +418,61 @@ def _local_kit(person: dict, kit_index: int, club: str) -> str:
     return f"He wears the {club} home football kit. " if club else "He wears a plain football kit. "
 
 
+LOCAL_TPL = {
+    "face": ("{person}He looks at the camera {expression}. {outfit}"
+             "Head-and-shoulders portrait, centered, plain light grey studio background, soft even light. "
+             "Realistic photo, natural skin texture. No text, no watermark."),
+    "kit": ("Edit image 1. Keep the person exactly the same: face, hair, expression, pose, framing, background and lighting. "
+            "Only change the clothes. {outfit}Realistic photo. No text."),
+    "gunzo": ("{person}In a night football match, {action}. {gk_ball}{outfit}"
+              "Waist-up shot, legs and feet outside the frame. His face is clearly visible, well lit, nothing covering it. "
+              "Two arms, five fingers per hand. Telephoto sports photo, stadium floodlights and crowd blurred. "
+              "Realistic photo, natural skin. No text, no numbers, no watermark."),
+}
+
+
 def local_prompt(person: dict, *, task: str, has_ref: bool, ref_mode: str, has_kit: bool, action: str = "auto",
-                 expression: str = "", club_hint: str = "") -> tuple[str, str]:
+                 expression: str = "", club_hint: str = "", template: str = "") -> tuple[str, str]:
     """(프롬프트, 고른 동작)  task: face · kit · gunzo"""
     club = club_text(str(person.get("club", "")).strip(), club_hint, "en")
     kit_index = (2 if has_ref else 1) if has_kit else 0
+    v = common_vars(person, "en", club)
     if task == "kit":
-        s = ("Edit image 1. Keep the person exactly the same: face, hair, expression, pose, framing, background and lighting. "
-             "Only change the clothes. " + _local_kit(person, 2 if has_kit else 0, club) + "Realistic photo. No text.")
-        return s, ""
+        v["outfit"] = _local_kit(person, 2 if has_kit else 0, club)
+        return fill(template.strip() or LOCAL_TPL["kit"], v), ""
+    v["person"] = _local_person(person, has_ref, ref_mode)
     if task == "gunzo":
         act = pick_action(person, action, local=True)
-        s = _local_person(person, has_ref, ref_mode)
-        s += f"In a night football match, {ACTIONS[act][1]}. "
-        if act == "catch":
-            s += GK_BALL
-        if act != "touchline":
-            s += _local_kit(person, kit_index, club)
-        s += ("Waist-up shot, legs and feet outside the frame. His face is clearly visible, well lit, nothing covering it. "
-              "Two arms, five fingers per hand. Telephoto sports photo, stadium floodlights and crowd blurred. "
-              "Realistic photo, natural skin. No text, no numbers, no watermark.")
-        return s, act
+        v.update(action=ACTIONS[act][1], gk_ball=GK_BALL if act == "catch" else "",
+                 outfit=_local_kit(person, kit_index, club) if act != "touchline" else "")
+        return fill(template.strip() or LOCAL_TPL["gunzo"], v), act
     expr = pick_expression(expression)
-    s = _local_person(person, has_ref, ref_mode)
-    s += f"He looks at the camera {EXPRESSIONS[expr]['en']}. "
-    if person.get("kind", "player") == "player":
-        s += _local_kit(person, kit_index, club)
-    else:
-        s += "He wears a club training jacket. "
-    s += ("Head-and-shoulders portrait, centered, plain light grey studio background, soft even light. "
-          "Realistic photo, natural skin texture. No text, no watermark.")
-    return s, ""
+    v["expression"] = EXPRESSIONS[expr]["en"]
+    v["outfit"] = _local_kit(person, kit_index, club) if person.get("kind", "player") == "player" else "He wears a club training jacket. "
+    return fill(template.strip() or LOCAL_TPL["face"], v), ""
+
+
+# ---------------------------------------------------------------- 화면에서 고치는 틀
+# 열쇠: api_face · api_kit · api_gunzo (유료·웹) / local_face · local_kit · local_gunzo (내 PC)
+VAR_HELP = {
+    "name": "이름", "club": "구단", "age": "나이", "nationality": "국적", "look": "외모(인종·피부·머리)",
+    "subject": "사람 소개(구단·나이·국적·역할)", "outfit": "옷·유니폼 문장", "expression": "표정", "action": "동작",
+    "ref": "참고 사진 안내", "features": "얼굴 특징", "realism": "실제 사진 느낌", "badge_note": "엠블럼 허용 문구",
+    "kit_text": "바꿀 유니폼", "rules": "얼굴·손 규칙", "person": "사람 설명(외모 포함)", "gk_ball": "골키퍼 공 규칙",
+}
+TPL_VARS = {
+    "api_face": ["subject", "look", "features", "outfit", "expression", "realism", "ref", "badge_note", "name", "club", "age", "nationality"],
+    "api_kit": ["kit_text", "name", "club", "age", "look"],
+    "api_gunzo": ["subject", "action", "look", "features", "outfit", "realism", "ref", "badge_note", "rules", "name", "club", "age"],
+    "local_face": ["person", "expression", "outfit", "look", "name", "club", "age", "nationality"],
+    "local_kit": ["outfit", "name", "club", "age"],
+    "local_gunzo": ["person", "action", "outfit", "gk_ball", "look", "name", "club", "age"],
+}
+
+
+def default_tpl(key: str, lang: str = "ko") -> str:
+    lang = "en" if lang == "en" else "ko"
+    group, task = key.split("_", 1)
+    if group == "local":
+        return LOCAL_TPL.get(task, "")
+    return {"face": FACE, "kit": UNIFORM, "gunzo": GUNZO_TPL}.get(task, FACE)[lang]

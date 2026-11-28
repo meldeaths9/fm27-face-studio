@@ -289,10 +289,7 @@
           <select id="abEngine" class="sel" hidden></select><span class="hint" id="abEngHint" hidden></span>
           <div class="engcards" id="abEngCards"></div>
           <div hidden id="abHold"><div class="abcost" id="abCost"></div><div class="ablocal" id="abLocal" hidden></div>
-            <div class="abwebset" id="abWebSet"><div class="wrow"><span class="hint">제미나이 웹(gemini.google.com) · 무료 계정 한도가 제일 넉넉해요</span><select id="abWebSite" class="sel" hidden></select></div>
-              <div class="wrow"><span class="lbl3 grow">기본 프롬프트 · {subject} 같은 칸에 사람마다 이름·나이·피부·머리가 들어가요</span><a id="abWebTplReset">처음대로</a></div>
-              <textarea id="abWebTpl" rows="5"></textarea>
-              <span class="hint">증명사진에만 쓰여요. 설정 → 프롬프트의 '프롬프트 틀'과 같은 거예요.</span></div></div></div>
+            <div class="abwebset" id="abWebSet"><div class="wrow"><span class="hint">제미나이 웹(gemini.google.com) · 무료 계정 한도가 제일 넉넉해요</span><select id="abWebSite" class="sel" hidden></select></div></div></div></div>
       </div>
       <div class="ableft">
         <div class="absec"><span class="lbl3">결과물</span>
@@ -300,16 +297,21 @@
           <span class="hint" id="abTaskHint"></span></div>
         <label class="abtoggle" id="abRefRow"><span class="switch"><input type="checkbox" id="abRef"><i></i></span><span><b>지금 얼굴 참고하기</b><small>지금 사진을 보고 닮은 사람으로 그려요 (사진이 있는 사람만)</small></span></label>
         <div class="absec"><span class="lbl3">유니폼</span>
+          <div class="abkitgrid"><div class="abkitctl">
           <div class="abkitrow"><input type="checkbox" id="abKit" checked hidden>
             <div class="seg abseg4" id="abKitKind"><button data-v="home">홈</button><button data-v="away">원정</button><button data-v="third">서드</button><button data-v="none">안 입힘</button></div>
-            <button class="btn sm ghost" id="abKitOther">다른 유니폼…</button></div>
+            <button class="btn sm kitother" id="abKitOther">👕 다른 유니폼 고르기</button></div>
           <span class="abkitpick" id="abKitPicked" hidden></span><span class="abkitnow" id="abKitNow"></span></div>
+          <div class="abkitth" id="abKitThumbs"></div></div></div>
         <div class="absec gzrow"><span class="lbl3">동작</span><select id="abAction" class="sel">
         <option value="auto">자동 · 포지션에 맞게 섞어서</option><option value="dribble">드리블</option><option value="shoot">슈팅</option>
         <option value="celebrate">골 세리머니</option><option value="fist">주먹 쥐고 포효</option><option value="clap">박수</option><option value="point">동료 가리키기</option><option value="pass">패스</option><option value="run">질주</option>
         <option value="tackle">태클</option><option value="header">헤딩</option><option value="gk_hold">골키퍼 공 안고 서기</option><option value="gk_throw">골키퍼 공 던지기</option><option value="gk_shout">골키퍼 지시하기</option><option value="save">골키퍼 몸 날려 선방</option><option value="catch">골키퍼 높은 공 캐칭</option></select>
           <span class="hint">스태프·감독은 터치라인에서 지시하는 모습이에요</span></div>
-        <div class="absec grow abextra"><span class="lbl3">덧붙일 말</span><textarea id="abExtra" placeholder="모두에게 붙일 말 · 예: 수염 없이, 머리는 짧게" maxlength="500"></textarea></div>
+        <div class="absec grow abextra abtpl" id="abTplSec"><div class="wrow"><span class="lbl3 grow">기본 프롬프트 <small id="abTplWhat"></small></span><a id="abWebTplReset">처음대로</a></div>
+          <span class="hint" id="abTplHint">그리기 도구를 고르면 그 도구에 쓰이는 프롬프트가 여기 나와요. 바로 고칠 수 있어요.</span>
+          <textarea id="abWebTpl" disabled></textarea>
+          <div class="tplvars" id="abTplVars"></div></div>
       </div>
       <div class="abright">
         <div class="abpick"><b>그릴 사람</b><span class="hint" id="abPickSum"></span><div class="sp"></div>

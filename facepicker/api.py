@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "1.9.40"
+VERSION = "1.9.41"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -1034,6 +1034,16 @@ class Api:
         return self._cn
 
     @_safe
+    def kit_thumbs(self, clubs: list, kind: str = "home") -> dict:
+        """구단 번호들 → 그 구단 유니폼 작은 그림 (없으면 빈 글자)."""
+        out = {}
+        for c in list(dict.fromkeys(str(x) for x in clubs or []))[:6]:
+            imgs = gamesetup.kit_images(c, self._cfg.kit_aliases) if c else {}
+            f = imgs.get(kind) or imgs.get("home")
+            out[c] = _thumb_url(Path(f), 260) if f else ""
+        return {"items": out}
+
+    @_safe
     def kit_list(self, query: str = "") -> dict:
         """모인 게임 유니폼 전부 (검색). 구단 이름은 세이브 목록에서."""
         names = self._club_names()
@@ -1567,9 +1577,10 @@ class Api:
                 raise RuntimeError("지금 쓰이는 사진이 없어서 유니폼만 바꿀 수 없어요.")
             if meta.get("engine") == "local":
                 prompt, _ = prompts.local_prompt(person, task="kit", has_ref=True, ref_mode="photo",
-                                                 has_kit=kit is not None, club_hint=hint)
+                                                 has_kit=kit is not None, club_hint=hint, template=self._tpl("local_kit"))
             else:
-                prompt = prompts.uniform_prompt(person, lang=lang, has_kit=kit is not None, club_hint=hint)
+                prompt = prompts.uniform_prompt(person, lang=lang, has_kit=kit is not None, club_hint=hint,
+                                                template=self._tpl("api_kit"))
             return _extra(prompt, meta), [face] + ([kit] if kit is not None else [])
         clean = str(person.get("uid", "")).removeprefix("r-")
         if clean and not person.get("look"):
@@ -1592,12 +1603,13 @@ class Api:
         if meta.get("engine") == "local":        # 그림도구는 짧게, 중요한 것부터
             prompt, _ = prompts.local_prompt(person, task=task, has_ref=ref is not None, ref_mode=ref_mode,
                                              has_kit=kit is not None, action=meta.get("action", "auto"),
-                                             expression=meta.get("expression") or self._cfg.expression, club_hint=hint)
+                                             expression=meta.get("expression") or self._cfg.expression, club_hint=hint,
+                                             template=self._tpl("local_" + task))
             return _extra(prompt, meta), photos
         if task == "gunzo":
             prompt, _ = prompts.gunzo_prompt(person, lang=lang, has_ref=ref is not None, ref_mode=ref_mode,
                                              has_kit=kit is not None, action=meta.get("action", "auto"), club_hint=hint,
-                                             local=meta.get("engine") == "local")
+                                             local=meta.get("engine") == "local", template=self._tpl("api_gunzo"))
             return _extra(prompt, meta), photos
         prompt, _ = prompts.face_prompt(
             person, lang=lang, template=self._cfg.prompt_template, has_ref=ref is not None, has_kit=kit is not None,
@@ -1764,6 +1776,41 @@ class Api:
             it.update(status="done", png=str(png), err="", prompt=it.get("web_prompt", ""))
         b.save()
         return {"ok": True, "thumb": _thumb_url(png, 300), **self.batch_status()}
+
+    def _tpl(self, key: str) -> str:
+        if key == "api_face":
+            return self._cfg.prompt_template or ""
+        return str((self._cfg.prompt_tpls or {}).get(key, "") or "")
+
+    @_safe
+    def prompt_tpl(self, key: str) -> dict:
+        """화면에서 고칠 틀: 지금 값, 처음 값, 쓸 수 있는 칸."""
+        if key not in prompts.TPL_VARS:
+            return {"error": "모르는 틀이에요."}
+        lang = "en" if key.startswith("local") else self._cfg.prompt_lang
+        d = prompts.default_tpl(key, lang)
+        return {"text": self._tpl(key) or d, "default": d,
+                "vars": [[v, prompts.VAR_HELP.get(v, v)] for v in prompts.TPL_VARS[key]]}
+
+    @_safe
+    def prompt_tpl_set(self, key: str, text: str) -> dict:
+        if key not in prompts.TPL_VARS:
+            return {"error": "모르는 틀이에요."}
+        lang = "en" if key.startswith("local") else self._cfg.prompt_lang
+        t = str(text or "").strip()
+        if t == prompts.default_tpl(key, lang).strip() or t in (prompts.default_tpl(key, "ko").strip(), prompts.default_tpl(key, "en").strip()):
+            t = ""
+        if key == "api_face":
+            self._cfg.prompt_template = t
+        else:
+            tp = dict(self._cfg.prompt_tpls or {})
+            if t:
+                tp[key] = t
+            else:
+                tp.pop(key, None)
+            self._cfg.prompt_tpls = tp
+        self._cfg.save()
+        return {"ok": True}
 
     @_safe
     def prompt_default(self) -> dict:
