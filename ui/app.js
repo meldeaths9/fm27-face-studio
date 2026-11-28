@@ -1710,7 +1710,7 @@ async function showABSetup() {
   stopABPoll(); abWebSet(false);
   $("#abSetup").hidden = false; $("#abRun").hidden = true;
   ["#abNew", "#abStop", "#abResume", "#abSelAll", "#abQueue", "#abClearAll"].forEach((k) => $(k).hidden = true);
-  $("#abGo").hidden = false;
+  setABStep(1);
   $("#abSum").textContent = ""; $("#abNote").textContent = "";
   renderABPrev();
   renderABEngines();
@@ -1897,6 +1897,7 @@ function renderABCost() {
   const advMissing = $("#abEngine").value === "local_adv" && !(DT && DT.models && DT.models.adv && DT.models.adv.installed);
   const advKit = $("#abEngine").value === "local_adv" && AB.task === "kit";
   $("#abGo").disabled = !n || !eng || advMissing || advKit;
+  updABStepBtns();
   $("#abGo").textContent = !eng ? "그리기 도구를 골라 주세요" : advMissing ? "실사 고급을 먼저 받아 주세요" : advKit ? "고급은 '유니폼만'을 못 해요" : eng === "web" ? (n ? `${n}명 한 명씩 시작` : "시작") : n ? `${n}명 그리기 시작` : "그리기 시작";
 }
 function renderABPeople() {
@@ -2052,7 +2053,7 @@ function abWebSet(on) {
 }
 async function showABWeb() {
   stopABPoll();
-  $("#abSetup").hidden = true; $("#abRun").hidden = true; $("#abGo").hidden = true;
+  $("#abSetup").hidden = true; $("#abRun").hidden = true; $("#abGo").hidden = true; abStepBtnsOff();
   ["#abNew", "#abStop", "#abResume", "#abSelAll", "#abQueue", "#abClearAll"].forEach((k) => $(k).hidden = true);
   abWebSet(true);
   const st = await call("batch_status");
@@ -2147,7 +2148,7 @@ $("#abWDone").onclick = async () => { abWebSet(false); showABRun(await call("bat
 
 function showABRun(st) {
   abWebSet(false);
-  $("#abSetup").hidden = true; $("#abRun").hidden = false; $("#abGo").hidden = true;
+  $("#abSetup").hidden = true; $("#abRun").hidden = false; $("#abGo").hidden = true; abStepBtnsOff();
   ["#abNew", "#abSelAll", "#abQueue", "#abClearAll"].forEach((k) => $(k).hidden = false);
   $("#abNote").textContent = "다 그린 그림을 눌러 고르고 대기열에 넣어요.";
   renderABRun(st);
@@ -2352,3 +2353,28 @@ $("#lookReset").onclick = async () => {
   $("#lookPop").classList.remove("on");
 };
 $("#lookX").onclick = () => $("#lookPop").classList.remove("on");
+
+
+/* ---------------- AI로 그리기 단계: 1 도구 → 2 결과물·사람 → 3 프롬프트·사람 */
+function abStepBtnsOff() { $("#abPrevStep").hidden = true; $("#abNextStep").hidden = true; }
+function setABStep(n) {
+  if (n > 1 && !abEngId()) n = 1;
+  AB.step = n;
+  $("#abSetup").dataset.step = n;
+  $$("#abSteps button").forEach((b) => { const s = +b.dataset.s; b.classList.toggle("on", s === n); b.classList.toggle("done", s < n); });
+  $("#abPrevStep").hidden = n === 1;
+  $("#abNextStep").hidden = n === 3;
+  $("#abGo").hidden = n !== 3;
+  updABStepBtns();
+  if (n === 3) loadABTpl();
+}
+function updABStepBtns() {
+  if ($("#abSetup").hidden) return;
+  const nx = $("#abNextStep"), eng = abEngId();
+  if (AB.step === 1) { nx.disabled = !eng; nx.textContent = eng ? "다음 · 결과물 고르기 ›" : "그리기 도구를 골라 주세요"; }
+  else if (AB.step === 2) { const n = abTargets().length; nx.disabled = !n; nx.textContent = n ? `다음 · 프롬프트 확인 (${n}명) ›` : "그릴 사람을 골라 주세요"; }
+  $$("#abSteps button").forEach((b) => b.disabled = +b.dataset.s > 1 && !eng);
+}
+$("#abNextStep").onclick = () => setABStep((AB.step || 1) + 1);
+$("#abPrevStep").onclick = () => setABStep((AB.step || 1) - 1);
+$$("#abSteps button").forEach((b) => b.onclick = () => setABStep(+b.dataset.s));
