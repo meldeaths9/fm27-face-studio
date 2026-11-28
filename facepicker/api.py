@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import shutil
 import base64
 import io
 import json
@@ -25,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "1.9.37"
+VERSION = "1.9.38"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -171,6 +172,10 @@ class Api:
                 log.info("config.xml: 20억 이상 번호에 r- 없는 줄도 추가")
         except Exception as e:  # noqa: BLE001
             log.warning("config.xml 고치기 실패: %s", e)
+        try:                                     # 예전 플러그인이 모은 뉴젠 게임 얼굴 (이제 안 씀)
+            shutil.rmtree(gamesetup.bridge_dir() / "newgen", ignore_errors=True)
+        except Exception:  # noqa: BLE001
+            pass
         self._index.ours_name = self._cfg.pack_name
         self._index.load_cached(self._cfg.graphics_dir)
 
@@ -556,10 +561,6 @@ class Api:
             d["face"] = self._face_thumb(f["path"]) if f else ""
             d["face_state"] = "ours" if f and f.get("ours") else "has" if f else "none"
             d["pack"] = f["pack"] if f else ""
-            if not f and p.get("newgen"):          # 사진 없는 뉴젠 → 플러그인이 모은 게임 얼굴
-                gf = gamesetup.newgen_face(str(p["uid"]))
-                if gf:
-                    d["face"], d["face_state"] = self._face_thumb(str(gf)), "game"
             q = queued.get(str(p.get("uid", "")).removeprefix("r-"))
             if q:
                 d["queued"] = True
@@ -1100,6 +1101,50 @@ class Api:
             pass
         return code
 
+    # ---------------------------------------------------------------- 외모 고치기
+    def _look_edits(self) -> dict:
+        m = getattr(self, "_lookm", None)
+        if m is None:
+            try:
+                m = json.loads((app_data_dir() / "look_edits.json").read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                m = {}
+            self._lookm = m
+        return m
+
+    @_safe
+    def look_get(self, uid: str) -> dict:
+        clean = str(uid).removeprefix("r-")
+        p = self._people.by_uid(clean) or {}
+        code = self._look(clean, p)
+        edit = self._look_edits().get(clean) or {}
+        return {"now": appearance.merged(code, edit), "known": bool(code), "edited": bool(edit),
+                "opts": appearance.options()}
+
+    @_safe
+    def look_set(self, uids: list, edit: dict | None) -> dict:
+        """edit 안의 값만 덮어쓴다. edit 가 None 이면 그 사람들의 고친 값을 지운다."""
+        m = self._look_edits()
+        out = {}
+        for u in uids or []:
+            clean = str(u).removeprefix("r-")
+            if edit is None:
+                m.pop(clean, None)
+            else:
+                cur = dict(m.get(clean) or {})
+                for k in appearance.EDIT_KEYS:
+                    if k in edit:
+                        cur[k] = edit[k]
+                m[clean] = cur
+            p = self._people.by_uid(clean) or {}
+            out[str(u)] = {"look": appearance.short(self._look(clean, p), m.get(clean)), "look_ed": clean in m}
+        try:
+            f = app_data_dir() / "look_edits.json"
+            f.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            log.warning("외모 고친 값 저장 실패: %s", e)
+        return {"items": out}
+
     def _qfile(self) -> Path:
         return self._qdir / "queue.json"
 
@@ -1364,11 +1409,10 @@ class Api:
             d["face"] = self._face_thumb(f["path"], 72) if f else ""
             d["has_face"] = bool(f)
             d["pinned"] = p["uid"] in pin_ids
-            if not f and p.get("newgen"):
-                gf = gamesetup.newgen_face(str(p["uid"]))
-                d["game_face"] = bool(gf)
-                if gf:
-                    d["face"] = self._face_thumb(str(gf), 72)
+            clean = str(p["uid"]).removeprefix("r-")
+            edit = self._look_edits().get(clean)
+            d["look"] = appearance.short(self._look(clean, p), edit)
+            d["look_ed"] = bool(edit)
             d["kits"] = bool(gamesetup.kit_images(str(p.get("cuid", "")), self._cfg.kit_aliases)) if p.get("cuid") else False
             out.append(d)
         return {"items": out, "total": total, "max": self.BATCH_MAX}
@@ -1509,25 +1553,6 @@ class Api:
             im = im.crop((0, 0, w, int(h * 0.78)))
         return im
 
-    @staticmethod
-    def _game_face_raw(person: dict):
-        """뉴젠 게임 얼굴 (투명 배경 그대로)."""
-        if not person.get("newgen"):
-            return None
-        pth = gamesetup.newgen_face(str(person.get("uid", "")))
-        return imaging.load_image(str(pth)) if pth else None
-
-    @staticmethod
-    def _game_face(person: dict):
-        if not person.get("newgen"):
-            return None
-        pth = gamesetup.newgen_face(str(person.get("uid", "")))
-        if not pth:
-            return None
-        im = imaging.load_image(str(pth))
-        bg = Image.new("RGB", im.size, (225, 225, 225))
-        bg.paste(im, mask=im.getchannel("A") if im.mode == "RGBA" else None)
-        return bg
 
     def _batch_job(self, it: dict, meta: dict):
         """사람 하나 → (프롬프트, 참고 사진들)."""
@@ -1549,19 +1574,18 @@ class Api:
         clean = str(person.get("uid", "")).removeprefix("r-")
         if clean and not person.get("look"):
             person["look"] = self._look(clean, person)
+        if clean:
+            person["look_edit"] = self._look_edits().get(clean) or None
         ref, ref_mode = None, "photo"
         if meta.get("ref"):
             ref = self._batch_face(person)
-            if ref is None:                      # 사진 없는 뉴젠 → 게임이 그린 3D 얼굴
-                ref = self._game_face(person)
-                ref_mode = "game"
         if not providers.BY_ID.get(meta.get("engine"), {}).get("ref"):
             ref, kit = None, None
         if meta.get("engine") == "local" and (meta.get("cfg") or {}).get("model") == "adv":
             ref, kit = None, None                # 실사 고급은 글로만 그린다 (참고 사진을 못 봄)
-        if ref is None and not person.get("look"):
-            # 게임 외모 정보가 없고 사진도 못 보내면: 게임 얼굴·지금 사진에서 피부·머리 색이라도 읽어서 글로 넣는다
-            src = self._game_face_raw(person) or self._batch_face(person)
+        if ref is None and not person.get("look") and not person.get("look_edit"):
+            # 게임 외모 정보가 없고 사진도 못 보내면: 지금 사진에서 피부·머리 색이라도 읽어서 글로 넣는다
+            src = self._batch_face(person)
             if src is not None:
                 person["look_guess"] = appearance.guess_from_image(src)
         photos = ([ref] if ref is not None else []) + ([kit] if kit is not None else [])
@@ -1777,8 +1801,6 @@ class Api:
         if not it or not it.get("png"):
             return {"error": "그림이 없어요."}
         f = self._batch_face(it["person"], crop_banner=False)
-        if f is None:
-            f = self._game_face(it["person"])
         before = ""
         if f is not None:
             t = f.copy()

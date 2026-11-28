@@ -298,7 +298,7 @@
         <div class="absec"><span class="lbl3">결과물</span>
           <div class="seg abseg" id="abTask"><button data-v="face">증명사진</button><button data-v="kit">유니폼만</button><button data-v="gunzo">건조</button></div>
           <span class="hint" id="abTaskHint"></span></div>
-        <label class="abtoggle" id="abRefRow"><span class="switch"><input type="checkbox" id="abRef"><i></i></span><span><b>지금 얼굴 참고하기</b><small>사진이 있으면 그 사진, 사진 없는 뉴젠은 게임 얼굴을 보고 닮은 사람으로 그려요</small></span></label>
+        <label class="abtoggle" id="abRefRow"><span class="switch"><input type="checkbox" id="abRef"><i></i></span><span><b>지금 얼굴 참고하기</b><small>지금 사진을 보고 닮은 사람으로 그려요 (사진이 있는 사람만)</small></span></label>
         <div class="absec"><span class="lbl3">유니폼</span>
           <div class="abkitrow"><input type="checkbox" id="abKit" checked hidden>
             <div class="seg abseg4" id="abKitKind"><button data-v="home">홈</button><button data-v="away">원정</button><button data-v="third">서드</button><button data-v="none">안 입힘</button></div>
@@ -349,6 +349,12 @@
     <button class="btn primary" id="abWDone" hidden>결과 보기</button>
     <button class="btn primary" id="abGo">그리기 시작</button>
     <button class="btn primary" id="abQueue" hidden disabled>고른 것 대기열에 넣기</button></div>
+</div></div>
+<div class="modal" id="lookPop"><div class="dlg" style="width:560px">
+  <div class="dh"><h3>외모 고치기 · <span id="lookName"></span></h3><div class="sp"></div><button class="btn icon ghost" id="lookX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="db"><p class="hint" id="lookKnown"></p><div id="lookBody"></div>
+    <label class="lkall" id="lookAllRow" hidden><input type="checkbox" id="lookAll"> 고른 <b id="lookAllN"></b>명 모두에 똑같이 (바꾼 칸만)</label></div>
+  <div class="df"><button class="btn ghost" id="lookReset">원래대로</button><span class="grow"></span><button class="btn primary" id="lookOk">저장</button></div>
 </div></div>
 <div class="modal" id="decoPop"><div class="dlg" style="width:480px">
   <div class="dh"><h3>꾸미기</h3><div class="sp"></div><button class="btn icon ghost" id="decoPopX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>

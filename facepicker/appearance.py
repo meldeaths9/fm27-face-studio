@@ -143,3 +143,113 @@ def guess_from_image(im) -> str:
         return f"{skin_t} skin, {hair_t}"
     except Exception:  # noqa: BLE001
         return ""
+
+
+# ------------------------------------------------------------------ 사용자가 고친 외모
+# 고친 값은 앱 쪽 키로 저장한다 (게임 숫자와 따로). 고르기 칸: (키, 한국어, 영어)
+HAIR_LENS = [("bald", "민머리", "a shaved head"), ("short", "짧음", "short"), ("medium", "중간", "medium-length"),
+             ("long", "긴 머리", "long")]
+HAIR_COLS = [("black", "검정", "black"), ("dkbrown", "진한 갈색", "dark brown"), ("ltbrown", "밝은 갈색", "light brown"),
+             ("blond", "금발", "blond"), ("red", "빨강", "ginger red"), ("grey", "회색", "grey")]
+HAIR_STYLES = [("plain", "보통", ""), ("curly", "곱슬", "curly"), ("afro", "아프로", "afro"),
+               ("dreads", "드레드", "dreadlocks"), ("braids", "땋은 머리", "braided cornrows")]
+BEARDS = [("none", "없음", "clean-shaven"), ("stubble", "짧게", "light stubble"), ("full", "덥수룩", "a full beard")]
+SKIN7 = [2, 4, 7, 10, 13, 16, 20]          # 피부 색 칸 7개가 가리키는 20단계 값
+_LEN_FROM_GAME = {0: "bald", 1: "short", 2: "medium", 3: "long"}
+_COL_FROM_GAME = {0: "black", 2: "dkbrown", 5: "ltbrown"}
+EDIT_KEYS = ("ethnic", "skin", "hair_len", "hair_col", "hair_style", "beard")
+
+
+def options() -> dict:
+    return {"ethnic": [[i, e[0]] for i, e in enumerate(ETHNIC)], "skin": SKIN7,
+            "hair_len": [[k, ko] for k, ko, _ in HAIR_LENS], "hair_col": [[k, ko] for k, ko, _ in HAIR_COLS],
+            "hair_style": [[k, ko] for k, ko, _ in HAIR_STYLES], "beard": [[k, ko] for k, ko, _ in BEARDS]}
+
+
+def base(code: str) -> dict:
+    """게임 외모 코드 → 고치기 화면과 같은 키. 모르면 빈 dict."""
+    d = decode(code)
+    if not d:
+        return {}
+    out = {"skin": d["skin"], "height": d["height"], "weight": d["weight"]}
+    if 0 <= d["ethnic"] < len(ETHNIC):
+        out["ethnic"] = d["ethnic"]
+    if d["hair_len"] in _LEN_FROM_GAME:
+        out["hair_len"] = _LEN_FROM_GAME[d["hair_len"]]
+    if d["hair_col"] in _COL_FROM_GAME:
+        out["hair_col"] = _COL_FROM_GAME[d["hair_col"]]
+    return out
+
+
+def merged(code: str, edit: dict | None) -> dict:
+    out = base(code)
+    for k in EDIT_KEYS:
+        if (edit or {}).get(k) not in (None, ""):
+            out[k] = edit[k]
+    return out
+
+
+def _pick(table, key, i):
+    for row in table:
+        if row[0] == key:
+            return row[i]
+    return ""
+
+
+def describe_look(d: dict, lang: str = "en") -> str:
+    i = 2 if lang == "en" else 1
+    parts = []
+    eth = d.get("ethnic")
+    if isinstance(eth, int) and 0 <= eth < len(ETHNIC):
+        parts.append(ETHNIC[eth][1 if lang == "en" else 0])
+    if d.get("skin") not in (None, ""):
+        sk = _skin(int(d["skin"]), lang)
+        parts.append(f"{sk} skin" if lang == "en" else f"{sk} 피부")
+    ln, col, sty = d.get("hair_len"), d.get("hair_col"), d.get("hair_style")
+    if ln == "bald":
+        parts.append(_pick(HAIR_LENS, "bald", i))
+    elif ln or col or (sty and sty != "plain"):
+        words = [_pick(HAIR_LENS, ln, i) if ln else "", _pick(HAIR_COLS, col, i) if col else "",
+                 _pick(HAIR_STYLES, sty, i) if sty and sty != "plain" else ""]
+        w = " ".join(x for x in words if x)
+        parts.append(f"{w} hair" if lang == "en" else f"{w} 머리")
+    if d.get("beard"):
+        parts.append(_pick(BEARDS, d["beard"], i) if lang == "en" else "수염 " + _pick(BEARDS, d["beard"], i))
+    if d.get("height"):
+        parts.append(f"{d['height']} cm tall" if lang == "en" else f"키 {d['height']}cm")
+        if d.get("weight"):
+            b = _build(d, lang)
+            if b:
+                parts.append(b)
+    return ", ".join(p for p in parts if p)
+
+
+def look_text(person: dict, lang: str = "en") -> str:
+    """프롬프트에 넣을 외모 문장. 사용자가 고친 값이 있으면 그걸 섞는다."""
+    code, edit = str(person.get("look", "") or ""), person.get("look_edit")
+    if edit:
+        return describe_look(merged(code, edit), lang)
+    return describe(code, lang)
+
+
+def short(code: str, edit: dict | None) -> str:
+    """사람 카드에 보일 짧은 한 줄. 아무것도 모르면 빈 글자."""
+    d = merged(code, edit)
+    parts = []
+    eth = d.get("ethnic")
+    if isinstance(eth, int) and 0 <= eth < len(ETHNIC):
+        parts.append(ETHNIC[eth][0].split("(")[0])
+    if d.get("skin") not in (None, ""):
+        parts.append(_skin(int(d["skin"]), "ko").removesuffix("의") + " 피부")
+    hair = d.get("hair_len")
+    if hair == "bald":
+        parts.append("민머리")
+    else:
+        w = " ".join(x for x in (_pick(HAIR_COLS, d.get("hair_col"), 1), _pick(HAIR_STYLES, d.get("hair_style"), 1)
+                                 if d.get("hair_style") not in (None, "", "plain") else "",
+                                 _pick(HAIR_LENS, hair, 1) if hair else "") if x)
+        if w:
+            parts.append(w)
+    if d.get("beard") and d["beard"] != "none":
+        parts.append("수염 " + _pick(BEARDS, d["beard"], 1))
+    return " · ".join(parts)

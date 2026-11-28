@@ -64,7 +64,7 @@ FEATURES = {
 def _features(person: dict, age: str, lang: str, has_ref: bool, ref_mode: str) -> str:
     """게임에 정해진 외모가 있으면 그것(인종·피부색·머리·키·체형)을 먼저 쓰고, 얼굴 세부만 랜덤으로 섞는다."""
     from . import appearance
-    look = appearance.describe(str(person.get("look", "")), lang)
+    look = appearance.look_text(person, lang)
     if has_ref and ref_mode == "photo":
         # 사진이 있어도 인종·피부색은 꼭 적는다 (사진을 안 붙였거나 AI가 무시해도 엇나가지 않게)
         if look:
@@ -384,7 +384,7 @@ def _local_person(person: dict, has_ref: bool, ref_mode: str) -> str:
     if has_ref and ref_mode == "photo":
         return (f"The exact same person as in image 1 (same face, hair, skin tone and age), {who}. "
                 + youth_text(person, "en"))
-    look = appearance.describe(str(person.get("look", "")), "en") or str(person.get("look_guess", ""))
+    look = appearance.look_text(person, "en") or str(person.get("look_guess", ""))
     s = (f"{look[0].upper()}{look[1:]}: {who}. " if look else f"{who[0].upper()}{who[1:]}. ") + youth_text(person, "en")
     if has_ref:          # 게임 얼굴: 머리·피부는 따르되 진짜 사람처럼
         s += "Use image 1 (a 3D game face) for his hair, skin tone and face shape; make him a real human. "

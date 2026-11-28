@@ -171,11 +171,11 @@ async function doSearch(reset = true) {
 }
 function cardHtml(p, i) {
   const st = p.queued ? ["q", "대기 중"] : p.face_state === "ours" ? ["ours", "내 사진"] : p.face_state === "none" ? ["none", "사진 없음"]
-    : p.face_state === "game" ? ["game", "게임 얼굴"] : ["pack", "다른 페이스팩"];
+    : ["pack", "다른 페이스팩"];
   const sq = p.squad && p.squad !== "1군" ? ` · ${esc(p.squad)}` : "";
   const extra = (p.me ? " · 내 감독" : "") + (p.newgen ? " · 뉴젠" : "");
   return `<div class="pcard2${SEL.has(String(p.uid)) ? " sel" : ""}${p.queued ? " queued" : ""}${p.pinned ? " pinned" : ""}" data-i="${i}">
-    <div class="ph2${p.face_state === "game" ? " gameface" : ""}">${p.face ? `<img src="${p.face}" loading="lazy">` : ""}<span class="selck" title="고르기 (Ctrl+클릭·Shift+클릭·끌어서 여러 명)"></span><button class="pinb${p.pinned ? " on" : ""}" title="${p.pinned ? "고정 풀기" : "고정: 다른 팀을 검색해도 맨 위에 보여요"}">📌</button><div class="dropcue">사진을 놓으면<br>바로 대기열에</div></div>
+    <div class="ph2">${p.face ? `<img src="${p.face}" loading="lazy">` : ""}<span class="selck" title="고르기 (Ctrl+클릭·Shift+클릭·끌어서 여러 명)"></span><button class="pinb${p.pinned ? " on" : ""}" title="${p.pinned ? "고정 풀기" : "고정: 다른 팀을 검색해도 맨 위에 보여요"}">📌</button><div class="dropcue">사진을 놓으면<br>바로 대기열에</div></div>
     <div class="nm">${esc(p.name)}</div>
     <div class="sub"><span class="cl">${esc(p.club || "무소속")}${p.alt ? ` (${esc(p.alt)})` : ""}</span><span class="rest">${sq}${p.age ? " · " + esc(p.age) + "세" : ""}${p.job && !p.me ? " · " + esc(p.job) : ""}${extra}</span></div>
     <div class="fst ${st[0]}"${st[0] === "pack" && p.pack ? ` title="페이스팩 폴더: ${esc(p.pack)}"` : ""}><i></i>${esc(st[1])}</div></div>`;
@@ -1130,6 +1130,7 @@ $("#btnSaveSettings").onclick = async () => {
 $("#btnFolder").onclick = () => call("open_pack_dir");
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if ($("#lookPop").classList.contains("on")) { $("#lookPop").classList.remove("on"); return; }
   if ($("#decoPop").classList.contains("on")) { closeDecoPop(); return; }
   if ($("#mSettings").classList.contains("on")) { $("#mSettings").classList.remove("on"); return; }
   $$(".modal.on").forEach((m) => m.classList.remove("on"));
@@ -1655,10 +1656,10 @@ const AB = { banner: "none", deco: { caption: false, style: "gold", rounded: fal
 const AB_ENG = ["local", "local_adv", "web", "gemini", "openai", "xai", "codex"];
 const ENG_Q = { gemini: ["최고", "q4"], openai: ["최고", "q4"], xai: ["최고", "q4"], codex: ["최고", "q4"], web: ["낮음", "q2"], local: ["아주 낮음", "q1"], local_adv: ["보통", "q2"] };
 const ENG_NAME = { local: "내 PC · 일반 (무제한)", local_adv: "내 PC · 고급 (무제한)", web: "웹사이트 (하루 한도)", gemini: "제미나이 API" };
-const PC_TIP = "<b>더 정확하게 그리려면</b> FM27에서 선수 <b>프로필 화면</b>을 한 번씩 열어 두세요. 플러그인이 그 선수의 외모 정보(인종·피부·머리)를 읽어 두어서 더 정확해져요. 안 열어 봐도 게임 얼굴 그림에서 피부·머리 색은 읽어요.";
+const PC_TIP = "<b>더 정확하게 그리려면</b> FM27에서 선수 <b>프로필 화면</b>을 한 번씩 열어 두세요. 플러그인이 그 선수의 외모 정보(인종·피부·머리)를 읽어 두어서 더 정확해져요. 안 열어 봐도 지금 사진이 있으면 거기서 피부·머리 색은 읽어요.";
 const ENG_HELP = {
   local: `<ul><li>요금 없이 <b>무제한</b>, 내 그래픽카드로 그려요. 한 명 약 10초.</li>
-    <li>지금 얼굴·게임 얼굴·<b>유니폼 그림을 보고</b> 그려서 닮게 그리고 유니폼도 잘 입혀요. '유니폼만'도 돼요.</li>
+    <li>지금 얼굴·<b>유니폼 그림을 보고</b> 그려서 닮게 그리고 유니폼도 잘 입혀요. '유니폼만'도 돼요.</li>
     <li>대신 <b>사진 품질은 낮은 편</b>이에요 (매끈한 피부, 어색한 손가락 등).</li>
     <li><b>설치</b>: 이 카드를 고르고 [그림도구 설치] → 약 21GB (프로그램 약 5GB + 모델 약 16GB), 처음 한 번만. 엔비디아(RTX) 그래픽카드, 메모리 8GB 이상.</li></ul>${PC_TIP}`,
   local_adv: `<ul><li>요금 없이 <b>무제한</b>, 내 그래픽카드로 그려요. 한 명 약 30초.</li>
@@ -1901,10 +1902,12 @@ function renderABPeople() {
   g.innerHTML = AB.people.map((p, i) => {
     const off = AB.task === "kit" && !p.has_face;
     return `<div class="abp${AB.sel.has(p.uid) && !off ? " on" : ""}" data-i="${i}" style="${off ? "opacity:.35" : ""}" title="${off ? "지금 사진이 없어서 유니폼만 바꾸기를 못 해요" : ""}">
-      <span class="ck"></span>${p.pinned ? '<span class="pin" title="고정한 선수">📌</span>' : ""}${p.game_face ? '<span class="tg" title="사진이 없어 게임 얼굴을 참고해요 (참고 켰을 때)">게임 얼굴</span>' : p.kits ? '<span class="tg">유니폼</span>' : ""}
+      <span class="ck"></span>${p.pinned ? '<span class="pin" title="고정한 선수">📌</span>' : ""}${p.kits ? '<span class="tg">유니폼</span>' : ""}
       <div class="im">${p.face ? `<img src="${p.face}">` : "사진 없음"}</div>
-      <div class="nm">${esc(p.name)}</div><div class="sb">${esc(p.club || "무소속")}${p.age ? " · " + esc(p.age) : ""}</div></div>`;
+      <div class="nm">${esc(p.name)}</div><div class="sb">${esc(p.club || "무소속")}${p.age ? " · " + esc(p.age) : ""}</div>
+      <div class="lk${p.look_ed ? " ed" : ""}${p.look ? "" : " none"}" title="눌러서 외모 고치기">${p.look_ed ? '<b>수정됨</b> ' : ""}${esc(p.look || "외모 모름 (사진에서 추정)")}</div></div>`;
   }).join("");
+  $$(".abp .lk", g).forEach((el) => el.onclick = (e) => { e.stopPropagation(); openLook(AB.people[+el.closest(".abp").dataset.i]); });
   $$(".abp", g).forEach((c) => c.onclick = () => {
     const p = AB.people[+c.dataset.i];
     if (AB.task === "kit" && !p.has_face) return;
@@ -2251,3 +2254,55 @@ $("#abQueue").onclick = async () => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   window.addEventListener("blur", close);
 })();
+
+
+// ------------------------------------------------------------------ 외모 고치기 (AI로 그리기 사람 카드)
+const LK = { who: null, opts: null, now: {}, touched: {} };
+const LK_SKIN = ["#f6dcc8", "#ecc4a4", "#d9a77f", "#c08a5f", "#9a6640", "#6e4528", "#43281a"];
+async function openLook(p) {
+  const r = await call("look_get", p.uid);
+  if (!r || r.error) { toast((r && r.error) || "외모를 못 불러왔어요"); return; }
+  LK.who = p; LK.opts = r.opts; LK.now = r.now || {}; LK.touched = {};
+  const many = AB.sel.has(p.uid) && abTargets().length > 1;
+  $("#lookName").textContent = p.name || p.uid;
+  $("#lookAllRow").hidden = !many;
+  $("#lookAll").checked = false;
+  $("#lookAllN").textContent = abTargets().length;
+  $("#lookKnown").textContent = r.known ? "게임 외모 기록을 바탕으로 보여 줘요. 틀린 것만 고치면 돼요." : "게임 외모 기록이 없어요. 고르지 않은 칸은 사진에서 추정하거나 비워 둬요.";
+  renderLook();
+  $("#lookPop").classList.add("on");
+}
+function renderLook() {
+  const o = LK.opts, v = { ...LK.now, ...LK.touched };
+  const chips = (key, list) => list.map(([k, t]) => `<button class="chip${v[key] === k ? " on" : ""}" data-k="${key}" data-v="${esc(String(k))}">${esc(t)}</button>`).join("");
+  const skinIdx = v.skin == null ? -1 : o.skin.reduce((b, s, i) => Math.abs(s - v.skin) < Math.abs(o.skin[b] - v.skin) ? i : b, 0);
+  $("#lookBody").innerHTML = `
+    <div class="lkrow"><span>인종</span><div class="chips">${chips("ethnic", o.ethnic)}</div></div>
+    <div class="lkrow"><span>피부색</span><div class="chips">${o.skin.map((s, i) => `<button class="sw${i === skinIdx ? " on" : ""}" data-k="skin" data-v="${s}" style="background:${LK_SKIN[i]}" title="${i + 1}/7"></button>`).join("")}</div></div>
+    <div class="lkrow"><span>머리 길이</span><div class="chips">${chips("hair_len", o.hair_len)}</div></div>
+    <div class="lkrow"><span>머리색</span><div class="chips">${chips("hair_col", o.hair_col)}</div></div>
+    <div class="lkrow"><span>머리 모양</span><div class="chips">${chips("hair_style", o.hair_style)}</div></div>
+    <div class="lkrow"><span>수염</span><div class="chips">${chips("beard", o.beard)}</div></div>`;
+  $$("#lookBody [data-k]").forEach((b) => b.onclick = () => {
+    const k = b.dataset.k; let val = b.dataset.v;
+    if (k === "ethnic" || k === "skin") val = +val;
+    LK.touched[k] = val; renderLook();
+  });
+}
+function lookTargets() { return $("#lookAll").checked ? abTargets().map((p) => p.uid) : [LK.who.uid]; }
+function lookApply(items) {
+  for (const p of AB.people) { const x = items[p.uid]; if (x) { p.look = x.look; p.look_ed = x.look_ed; } }
+  renderABPeople();
+}
+$("#lookOk").onclick = async () => {
+  if (!Object.keys(LK.touched).length) { $("#lookPop").classList.remove("on"); return; }
+  const r = await call("look_set", lookTargets(), LK.touched);
+  if (r && r.items) { lookApply(r.items); toast("외모를 고쳤어요. 다음 그림부터 이대로 그려요"); }
+  $("#lookPop").classList.remove("on");
+};
+$("#lookReset").onclick = async () => {
+  const r = await call("look_set", lookTargets(), null);
+  if (r && r.items) { lookApply(r.items); toast("원래 외모로 돌렸어요"); }
+  $("#lookPop").classList.remove("on");
+};
+$("#lookX").onclick = () => $("#lookPop").classList.remove("on");

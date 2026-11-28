@@ -668,8 +668,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 6
 .abbig img { width: 100%; border-radius: 12px; display: block; margin-top: 6px; }
 .abbig .none { aspect-ratio: 1; border-radius: 12px; background: var(--bg2); display: grid; place-items: center; color: var(--muted); margin-top: 6px; }
 .aidetail .msel { display: block; width: 100%; height: 38px; background: var(--bg2); border: 1px solid var(--line2); color: var(--text); border-radius: 10px; padding: 0 10px; font: inherit; font-weight: 600; outline: 0; }
-.ph2.gameface img { opacity: .72; filter: saturate(.85); }
-.pcard2 .tag.game { background: rgba(20,24,40,.85); color: #c9d2ee; }
 .abcost .billink { margin-left: 8px; color: var(--accent2); cursor: pointer; text-decoration: underline; white-space: nowrap; }
 
 /* ================= 2.0 미니멀 ================= */
@@ -1097,3 +1095,19 @@ details.info .form { margin-top: 4px; }
 .engtip b { color: #fff; }
 .btn.dangerl { color: #ff8a9a; }
 .btn.dangerl:hover:not(:disabled) { color: #ffb3bd; background: #2a1219; }
+
+/* 외모 고치기 */
+#lookPop { z-index: 60; }
+.abp .lk { margin-top: 4px; font-size: 10.5px; line-height: 1.35; color: #c3cadc; background: rgba(255,255,255,.05); border: 1px dashed var(--line2); border-radius: 7px; padding: 3px 5px; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.abp .lk:hover { border-color: var(--accent); color: #fff; }
+.abp .lk.none { color: var(--muted); }
+.abp .lk.ed { border-style: solid; border-color: rgba(255,180,80,.6); }
+.abp .lk b { color: #ffb450; font-weight: 800; }
+.lkrow { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.lkrow > span { font-size: 13px; font-weight: 700; color: #e3e8f5; padding-top: 5px; }
+.lkrow .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.lkrow .chip { font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line2); background: var(--bg2); color: #cfd7ec; cursor: pointer; }
+.lkrow .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lkrow .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.lkrow .sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.lkall { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: #e3e8f5; }
