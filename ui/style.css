@@ -1239,3 +1239,6 @@ details.info .form { margin-top: 4px; }
 .abkitth { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .abkitth .kno { width: 100%; height: 100%; }
 .abkitth .kno.msg { font-size: 12px; line-height: 1.5; text-align: center; padding: 6px; }
+.eq.q3 { background: #14303a; color: #8fd8f0; }
+.eq.qno { background: #2a2030; color: #e0a3b8; }
+#mReport { z-index: 70; }

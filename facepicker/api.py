@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "1.9.44"
+VERSION = "1.9.45"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -689,9 +689,11 @@ class Api:
     def plugin_diag_stop(self) -> dict:
         return gamesetup.command("diag_stop", timeout=10)
 
-    @_safe
-    def make_report(self) -> dict:
-        """사용자가 개발자에게 보낼 '오류 보고 파일'. 바탕화면에 txt로 만든다. API 키는 넣지 않는다."""
+    REPORT_HOOK = ("https://discord.com/api/webhooks/1576295510296236253/"
+                   "URhxbrc-T6cP75a09HiNHpLonJiMCROdAUgQpeYcQzaJ_XHbaWkvUQkHmvhW-y7uij0R")
+
+    def _report_text(self, prev: bool = False) -> str:
+        """개발자에게 보낼 오류 보고 내용. API 키·세이브·사진은 넣지 않는다."""
         import datetime
         import platform
 
@@ -707,7 +709,7 @@ class Api:
         out.append(f"FM Face Studio 오류 보고  {now:%Y-%m-%d %H:%M:%S}")
         out.append(f"버전 {VERSION} · {platform.platform()} · Python {platform.python_version()}")
         c = self._cfg
-        safe = {k: v for k, v in c.__dict__.items() if k not in ("ai_cfg", "club_hints")}
+        safe = {k: v for k, v in c.__dict__.items() if k not in ("ai_cfg", "club_hints", "pinned", "prompt_tpls")}
         safe["ai_cfg"] = {pid: {"model": (v or {}).get("model", ""), "has_key": bool((v or {}).get("key"))}
                           for pid, v in (c.ai_cfg or {}).items()}
         out.append("\n== 설정 (API 키 제외) ==\n" + json.dumps(safe, ensure_ascii=False, indent=1, default=str))
@@ -716,10 +718,21 @@ class Api:
             out.append("\n== 게임·플러그인 상태 ==\n" + json.dumps(st, ensure_ascii=False, indent=1, default=str))
         except Exception as e:  # noqa: BLE001
             out.append(f"\n== 게임·플러그인 상태 ==\n(읽기 실패: {e})")
-        out.append(f"\n== 세이브 ==\n{self._people.save or '(없음)'} · 인물 {len(self._people.items)}명 · 읽는 중 {self._reading.get('active')}")
+        out.append(f"\n== 세이브 ==\n인물 {len(self._people.items)}명 · 읽는 중 {self._reading.get('active')}")
         ad = app_data_dir()
-        out.append("\n== app.log (끝 300줄) ==\n" + tail(ad / "app.log"))
-        out.append("\n== crash.log ==\n" + tail(ad / "crash.log", 200))
+        if prev or (ad / "last_crash.flag").exists():
+            out.append("\n== 지난번(제대로 안 꺼진) app.log 끝 400줄 ==\n" + tail(ad / "app_prev.log", 400))
+            out.append("\n== 지난번 crash.log ==\n" + tail(ad / "crash_prev.log", 200))
+        out.append("\n== 이번 app.log (끝 300줄) ==\n" + tail(ad / "app.log"))
+        out.append("\n== 이번 crash.log ==\n" + tail(ad / "crash.log", 200))
+        try:
+            dt = self._drawtool()
+            if (dt.root / "draw.log").exists():
+                out.append("\n== 그림도구 draw.log (끝 120줄) ==\n" + tail(dt.root / "draw.log", 120))
+            if (dt.root / "install.log").exists():
+                out.append("\n== 그림도구 install.log (끝 80줄) ==\n" + tail(dt.root / "install.log", 80))
+        except Exception:  # noqa: BLE001
+            pass
         out.append("\n== 플러그인 status.json ==\n" + tail(gamesetup.bridge_dir() / "status.json", 50))
         if c.game_dir:
             try:      # 설치 폴더 구성 (게임패스 등 BepInEx 인식 문제 확인용, 파일 이름만)
@@ -730,11 +743,68 @@ class Api:
             except OSError as e:
                 out.append(f"\n== 게임 폴더 == 못 읽음: {e}")
             out.append("\n== BepInEx LogOutput.log (끝 200줄) ==\n" + tail(Path(c.game_dir) / "BepInEx" / "LogOutput.log", 200))
+        text = "\n".join(out)
+        home = str(Path.home())
+        if home and len(home) > 3:
+            text = text.replace(home, "%USERPROFILE%")          # 윈도우 사용자 이름 가리기
+        return text
+
+    @_safe
+    def report_pending(self) -> dict:
+        """지난번에 앱이 제대로 안 꺼졌는지 (켤 때 한 번 묻기)."""
+        return {"crash": (app_data_dir() / "last_crash.flag").exists()}
+
+    @_safe
+    def report_dismiss(self) -> dict:
+        (app_data_dir() / "last_crash.flag").unlink(missing_ok=True)
+        return {"ok": True}
+
+    @_safe
+    def send_report(self, note: str = "") -> dict:
+        """오류 보고를 개발자 디스코드로 보낸다 (내용 + txt 파일)."""
+        import urllib.request
+        import uuid as _uuid
+        now = time.time()
+        if now - getattr(self, "_report_at", 0) < 60:
+            return {"error": "방금 보냈어요. 1분 뒤에 다시 보낼 수 있어요."}
+        crash = (app_data_dir() / "last_crash.flag").exists()
+        text = self._report_text()
+        if len(text) > 6_000_000:
+            text = text[-6_000_000:]
+        note = str(note or "").strip()[:900]
+        head = f"**오류 보고** · v{VERSION}" + (" · ⚠ 지난번에 제대로 안 꺼짐" if crash else "")
+        content = head + ("\n> " + note.replace("\n", "\n> ") if note else "")
+        b = "----fmfs" + _uuid.uuid4().hex
+        body = []
+        body.append(f'--{b}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'.encode())
+        body.append(json.dumps({"content": content[:1900], "username": "FM Face Studio",
+                                "allowed_mentions": {"parse": []}}, ensure_ascii=False).encode("utf-8"))
+        fname = time.strftime("report_%Y%m%d-%H%M%S.txt")
+        body.append(f'\r\n--{b}\r\nContent-Disposition: form-data; name="files[0]"; filename="{fname}"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n'.encode())
+        body.append(text.encode("utf-8"))
+        body.append(f"\r\n--{b}--\r\n".encode())
+        req = urllib.request.Request(self.REPORT_HOOK, data=b"".join(body), method="POST",
+                                     headers={"Content-Type": f"multipart/form-data; boundary={b}",
+                                              "User-Agent": f"FMFaceStudio/{VERSION}"})
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                r.read()
+        except Exception as e:  # noqa: BLE001
+            log.warning("오류 보고 보내기 실패: %s", e)
+            return {"error": "보내지 못했어요. 인터넷 연결을 확인해 주세요. (" + str(e)[:120] + ")"}
+        self._report_at = now
+        (app_data_dir() / "last_crash.flag").unlink(missing_ok=True)
+        log.info("오류 보고 보냄 (%d자)", len(text))
+        return {"ok": True}
+
+    @_safe
+    def make_report(self) -> dict:
+        """보내기가 안 될 때: 같은 내용을 바탕화면 txt로."""
         desk = _desktop_dir()
         if not desk.exists():
-            desk = ad
-        f = desk / f"FMFaceStudio_오류보고_{now:%Y%m%d-%H%M}.txt"
-        f.write_text("\n".join(out), encoding="utf-8")
+            desk = app_data_dir()
+        f = desk / time.strftime("FMFaceStudio_오류보고_%Y%m%d-%H%M.txt")
+        f.write_text(self._report_text(), encoding="utf-8")
         if sys.platform == "win32":
             providers.reveal(f)
         return {"ok": True, "path": str(f)}

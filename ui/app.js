@@ -1131,6 +1131,7 @@ $("#btnFolder").onclick = () => call("open_pack_dir");
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if ($("#lookPop").classList.contains("on")) { $("#lookPop").classList.remove("on"); return; }
+  if ($("#mReport").classList.contains("on")) { closeReport(); return; }
   if ($("#decoPop").classList.contains("on")) { closeDecoPop(); return; }
   if ($("#mSettings").classList.contains("on")) { $("#mSettings").classList.remove("on"); return; }
   $$(".modal.on").forEach((m) => m.classList.remove("on"));
@@ -1287,6 +1288,12 @@ function applyState(st) {
   if (st.pack_moved === "moved") toast("내 사진 폴더 이름을 zzz_FMFaceStudio로 바꿨어요.\n이제 다른 페이스팩보다 내 사진이 먼저 보여요. (게임을 켜 놨다면 한 번 껐다 켜 주세요)", "ok", 8000);
   else if (st.pack_moved === "failed") toast("내 사진 폴더 이름을 바꾸지 못했어요. FM27을 끄고 프로그램을 다시 켜 주세요.", "err", 8000);
   setTimeout(() => checkUpdate(false), 200);
+  setTimeout(async () => {             // 지난번에 튕겼으면 한 번 물어보기
+    const rp = await call("report_pending");
+    if (!rp || !rp.crash) return;
+    if (await confirmBox("지난번에 앱이 제대로 꺼지지 않았어요", "튕겼거나 강제로 꺼진 것 같아요.\n그때 기록을 개발자에게 보내 주시면 고치는 데 큰 도움이 돼요.", "보내기", false, "괜찮아요")) openReport("지난번 기록도 같이 보내요.");
+    else call("report_dismiss");
+  }, 2500);
 })();
 
 /* ------------------------------------------------------------------ 자동 업데이트 */
@@ -1307,6 +1314,7 @@ $("#updNotes").onclick = () => { if (UPD) confirmBox(`새 버전 ${UPD.version}`
 $("#updGo").onclick = async () => {
   if (S.queue.length && !await confirmBox("업데이트", `대기열에 ${S.queue.length}명이 있어요. 대기열은 그대로 남아 있으니 업데이트 뒤에 이어서 하면 돼요.\n\n업데이트할까요?`, "업데이트")) return;
   $("#updBar").hidden = true;
+  $$(".modal.on").forEach((m) => { if (m.id !== "updModal") m.classList.remove("on"); });   // 다른 창은 닫고 업데이트 창만
   $("#updModal").classList.add("on");
   $("#updMsg").textContent = `새 버전 ${UPD.version} 받는 중…`; $("#updFill").style.width = "0%"; $("#updSub").textContent = "";
   const t = setInterval(async () => {
@@ -1423,9 +1431,26 @@ $("#wClose").onclick = () => call("win_close");
   window.addEventListener("mouseup", () => { drag = null; });
 })();
 
-$("#btnReport").onclick = async () => {
+function openReport(why) {
+  $("#repWhy").hidden = !why; $("#repWhy").textContent = why || "";
+  $("#repNote").value = "";
+  $("#mReport").classList.add("on");
+  setTimeout(() => $("#repNote").focus(), 50);
+}
+const closeReport = () => $("#mReport").classList.remove("on");
+$("#btnReport").onclick = () => openReport("");
+$("#repX").onclick = closeReport;
+$("#repNo").onclick = closeReport;
+$("#repGo").onclick = async () => {
+  const b = $("#repGo"); b.disabled = true; b.textContent = "보내는 중…";
+  const r = await call("send_report", $("#repNote").value);
+  b.disabled = false; b.textContent = "보내기";
+  if (r && r.ok) { closeReport(); toast("보냈어요. 고마워요! 확인해 볼게요.", "ok", 3500); }
+  else toast((r && r.error) || "보내지 못했어요.", "err", 5000);
+};
+$("#repFile").onclick = async () => {
   const r = await call("make_report");
-  if (r && r.ok) confirmBox("오류 보고 파일을 만들었어요", `${r.path}\n\n이 파일을 개발자에게 보내 주세요. 에펨코리아에서 'FM Face Studio' 글쓴이에게 쪽지로 문의하시면 받을 곳을 알려 드려요.\n(API 키 같은 개인 정보는 들어 있지 않아요)`, "확인", false, "닫기");
+  if (r && r.ok) toast("바탕화면에 오류 보고 파일을 만들었어요.", "ok", 3500);
 };
 
 
@@ -1654,7 +1679,7 @@ $("#bulkGo").onclick = async () => {
 const AB = { banner: "none", deco: { caption: false, style: "gold", rounded: false, border: false }, kitNum: "", kitNumKind: "home", kitNumImg: "", kitNumName: "", people: [], sel: new Set(), task: "face", kitKind: "home", thumbs: {}, ver: {}, items: [], pick: new Set(), timer: 0, running: false, price: null, big: null };
 // 무료 → 유료 → 구독
 const AB_ENG = ["local", "local_adv", "web", "gemini", "openai", "xai", "codex"];
-const ENG_Q = { gemini: ["최고", "q4"], openai: ["최고", "q4"], xai: ["최고", "q4"], codex: ["최고", "q4"], web: ["낮음", "q2"], local: ["아주 낮음", "q1"], local_adv: ["보통", "q2"] };
+const ENG_Q = { gemini: ["최고", "q4"], openai: ["최고", "q4"], xai: ["최고", "q4"], codex: ["최고", "q4"], web: ["좋음", "q3"], local: ["낮음", "q2"], local_adv: ["좋음", "q3"] };
 const ENG_NAME = { local: "내 PC · 일반 (무제한)", local_adv: "내 PC · 고급 (무제한)", web: "웹사이트 (하루 한도)", gemini: "제미나이 API" };
 const PC_TIP = "<b>더 정확하게 그리려면</b> FM27에서 선수 <b>프로필 화면</b>을 한 번씩 열어 두세요. 플러그인이 그 선수의 외모 정보(인종·피부·머리)를 읽어 두어서 더 정확해져요. 안 열어 봐도 지금 사진이 있으면 거기서 피부·머리 색은 읽어요.";
 const ENG_HELP = {
@@ -1725,7 +1750,7 @@ async function showABSetup() {
   AB.total = r.total; AB.max = r.max;
   renderABPeople();
 }
-const ENG_DESC = { web: "제미나이 웹에 한 명씩 붙여넣어요", local: "사진·유니폼을 보고 그려요 · 한 명 약 10초", local_adv: "사진 품질 좋음 · 글로만 그려요 · 한 명 약 30초", gemini: "한 명 약 100원", openai: "쓴 만큼 요금", xai: "쓴 만큼 요금", codex: "ChatGPT 구독 사용량으로", cloudflare: "하루 무료 한도 · 참고 사진 못 보내요" };
+const ENG_DESC = { web: "제미나이 웹에 한 명씩 붙여넣어요", local: "사진·유니폼을 보고 그려요 · 한 명 약 10초", local_adv: "유니폼은 못 입혀요 · 글로만 그려요 · 한 명 약 30초", gemini: "한 명 약 100원", openai: "쓴 만큼 요금", xai: "쓴 만큼 요금", codex: "ChatGPT 구독 사용량으로", cloudflare: "하루 무료 한도 · 참고 사진 못 보내요" };
 function renderABEngines() {
   const sel = $("#abEngine"), cur = AB.eng || "";       // 처음엔 아무것도 안 고른 상태
   const loc = S.ai.find((x) => x.id === "local");
@@ -1738,7 +1763,7 @@ function renderABEngines() {
   $("#abEngCards").innerHTML = list.map((a) => {
     const paid = a.group === "api", tag = a.group === "sub" ? "구독" : paid ? "유료" : "무료";
     const q = ENG_Q[a.id] || ["", ""];
-    return `<div class="engc" data-id="${a.id}"><button class="enghd"><span class="rd"></span><span class="grow"><b>${esc(ENG_NAME[a.id] || a.name)}</b><small>${esc(ENG_DESC[a.id] || a.status)}</small></span><span class="etags"><span class="etag ${paid ? "paid" : a.group === "sub" ? "sub" : ""}">${tag}</span><span class="eq ${q[1]}">품질 ${esc(q[0])}</span></span></button>
+    return `<div class="engc" data-id="${a.id}"><button class="enghd"><span class="rd"></span><span class="grow"><b>${esc(ENG_NAME[a.id] || a.name)}</b><small>${esc(ENG_DESC[a.id] || a.status)}</small></span><span class="etags"><span class="etag ${paid ? "paid" : a.group === "sub" ? "sub" : ""}">${tag}</span><span class="eq ${q[1]}">품질 ${esc(q[0])}</span>${a.id === "local_adv" ? '<span class="eq qno">유니폼 ✕</span>' : ""}</span></button>
       ${ENG_HELP[a.id] ? `<button class="enghelp" title="이 도구 설명">?</button><div class="engtip" hidden>${ENG_HELP[a.id]}</div>` : ""}
       <div class="engdet"><div class="engin"></div></div></div>`;
   }).join("");

@@ -18,7 +18,26 @@ def log_dir() -> Path:
 LOG_PATH = log_dir() / "app.log"
 
 
+RUN_FLAG = log_dir() / "running.flag"
+
+
+def keep_last_run() -> None:
+    """지난번에 제대로 안 꺼졌으면(튕김·강제 종료) 그때 기록을 _prev 로 남겨 두고 표시한다. 기록 파일은 켤 때마다 새로 쓰기 때문."""
+    try:
+        if RUN_FLAG.exists():
+            import shutil
+            for n in ("app.log", "crash.log"):
+                src = log_dir() / n
+                if src.exists():
+                    shutil.copyfile(src, log_dir() / n.replace(".log", "_prev.log"))
+            (log_dir() / "last_crash.flag").write_text(RUN_FLAG.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+        RUN_FLAG.write_text(f"{os.getpid()}", encoding="utf-8")
+    except Exception:
+        pass
+
+
 def setup_logging() -> None:
+    keep_last_run()
     handlers = [logging.FileHandler(LOG_PATH, mode="w", encoding="utf-8")]
     if sys.stderr is not None:   # 진단용(콘솔) exe에서는 화면에도 출력
         handlers.append(logging.StreamHandler(sys.stderr))
@@ -125,6 +144,10 @@ def main() -> None:
         drawtool.stop_all()       # 그림도구 일꾼(그래픽카드 메모리) 끄기
     except Exception as e:  # noqa: BLE001
         log.warning("남은 삭제 처리 실패: %s", e)
+    try:
+        RUN_FLAG.unlink(missing_ok=True)
+    except OSError:
+        pass
     log.info("정상 종료")
 
 

@@ -240,7 +240,7 @@
     <div><span class="lbl">업데이트</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="switch"><input type="checkbox" id="sUpd"><i></i>켤 때 새 버전 확인</label><label class="switch" title="개발자가 시험 중인 버전도 받아요. 문제가 있을 수 있어요."><input type="checkbox" id="sBeta"><i></i>테스트 버전 받기</label><button class="btn sm" id="btnUpdNow">지금 확인</button><span class="hint" id="updVer"></span></div></div>
       </div>
       <div class="spane" data-p="help">
-    <div><span class="lbl">문제 해결</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="btnReport">오류 보고 파일 만들기</button><span class="hint">바탕화면에 txt가 생겨요. 그 파일을 개발자에게 보내 주세요. (API 키는 들어가지 않아요)</span></div></div>
+    <div><span class="lbl">문제 해결</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn accent" id="btnReport">개발자에게 오류 보내기</button><span class="hint">문제가 생기면 눌러 주세요. 기록이 개발자에게 바로 가요. (API 키·세이브·사진은 안 보내요)</span></div></div>
       </div>
     </div>
   </div>
@@ -356,6 +356,14 @@
     <button class="btn primary" id="abNextStep" hidden>다음 ›</button>
     <button class="btn primary" id="abGo">그리기 시작</button>
     <button class="btn primary" id="abQueue" hidden disabled>고른 것 대기열에 넣기</button></div>
+</div></div>
+<div class="modal" id="mReport"><div class="dlg" style="width:520px">
+  <div class="dh"><h3>개발자에게 오류 보내기</h3><div class="sp"></div><button class="btn icon ghost" id="repX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="db"><p class="hint" id="repWhy" hidden></p>
+    <span class="lbl3">무슨 일이 있었나요? <small class="hint">(비워도 돼요)</small></span>
+    <textarea id="repNote" rows="4" maxlength="900" placeholder="예: AI로 그리기에서 시작을 누르니 멈췄어요" style="width:100%;margin-top:8px;resize:vertical;background:var(--bg2);border:1px solid #262f4a;border-radius:10px;color:var(--text);padding:10px 12px;font:inherit;outline:0"></textarea>
+    <p class="hint" style="margin-top:10px">함께 가는 것: 앱 버전·윈도우 버전, 앱 기록, 그림도구 기록, 게임·플러그인 상태, 설정(API 키 빼고).<br>안 가는 것: API 키, 세이브 파일, 사진, 윈도우 사용자 이름.</p></div>
+  <div class="df"><button class="btn ghost" id="repFile">파일로 저장</button><span class="grow"></span><button class="btn" id="repNo">취소</button><button class="btn primary" id="repGo">보내기</button></div>
 </div></div>
 <div class="modal" id="lookPop"><div class="dlg" style="width:560px">
   <div class="dh"><h3>외모 고치기 · <span id="lookName"></span></h3><div class="sp"></div><button class="btn icon ghost" id="lookX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
