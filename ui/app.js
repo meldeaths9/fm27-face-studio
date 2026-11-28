@@ -1814,12 +1814,12 @@ function renderDT() {
     h += `<div class="lrow"><b>설치 중</b><span>${esc(t.step || "")}</span></div>
       <div class="abprog"><div class="abbar"><i style="width:${pct}%"></i></div><span>${gb(t.done)} / 약 ${gb(t.total)}GB${t.rate > 1e6 ? ` · ${Math.round(t.rate / 1e6)}MB/s` : ""}</span></div>
       ${t.last ? `<div class="hint" style="font-family:Consolas,monospace;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>` : ""}
-      <div class="lrow"><span class="hint grow">이 창을 닫아도 설치는 계속돼요. 큰 파일은 한동안 멈춘 것처럼 보일 수 있어요.</span><button class="btn sm" id="dtLog">설치 기록</button><button class="btn sm" id="dtCancel">설치 취소</button></div>`;
+      <div class="lrow"><span class="hint grow">이 창을 닫아도 설치는 계속돼요. 큰 파일은 한동안 멈춘 것처럼 보일 수 있어요.</span><button class="btn sm" id="dtCancel">설치 취소</button></div>`;
   } else if (d.installed) {
     const mk = AB.localModel === "adv" ? "adv" : "std", m = d.models[mk];
     h += `<div class="mlist"><div class="mrow2">${m.installed ? '<span class="done">✓</span>' : '<span class="nd">·</span>'}<span class="grow">${esc(m.name.replace(/\s*\(.*\)/, ""))} 모델</span><span class="sz">${m.installed ? "받음 · " : ""}약 ${gb(m.size)}GB</span>${m.installed ? "" : `<button class="btn sm" data-add="${mk}">받기</button>`}</div></div>`;
     h += `<label class="lpause"><span class="switch"><input type="checkbox" id="dtPause"${S.settings.pause_on_fm ? " checked" : ""}><i></i></span><span>FM27이 켜져 있으면 잠깐 멈추기<small>게임을 끄면 이어서 그려요</small></span></label>`;
-    h += `<div class="lbtns"><span class="hint grow" title="${esc(d.root)}">설치됨 · ${gb(d.used || 0)}GB</span>${d.runner && d.runner.state !== "off" ? `<button class="btn sm warnb" id="dtOff" title="그래픽카드·메모리를 바로 돌려줘요">${d.batch_busy ? "멈추고 끄기" : "그림도구 끄기"}</button>` : ""}<button class="btn sm ghost" id="dtLog">설치 기록</button><button class="btn sm ghost" id="dtDrawLog">그리기 기록</button><button class="btn sm ghost" id="dtDel">지우기</button></div>
+    h += `<div class="lbtns"><span class="grow"></span>${d.runner && d.runner.state !== "off" ? `<button class="btn sm warnb" id="dtOff" title="그래픽카드·메모리를 바로 돌려줘요">${d.batch_busy ? "멈추고 끄기" : "그림도구 끄기"}</button>` : ""}<button class="btn sm ghost" id="dtDel">지우기</button></div>
     ${d.runner && d.runner.state !== "off" ? `<div class="abwarn"><span>⚠ ${DT_WARN}</span></div>` : ""}`;
   } else {
     const adv = AB.localModel === "adv";
@@ -1830,14 +1830,12 @@ function renderDT() {
       : `<div class="mrow"><span>${esc(d.models.std.name)}</span><span class="sz">약 ${gb(d.models.std.size)}GB</span></div>`}
       <div class="lrow"><span>받는 용량 약 <b>${gb(need)}GB</b> · 남은 공간 ${gb(d.free)}GB</span>${d.free < need * 1.1 + 2e9 ? '<span class="gpu no">공간이 모자라요. 폴더를 다른 드라이브로 바꿔 주세요.</span>' : ""}<span class="hint">프로그램(파이썬·PyTorch 약 ${gb(d.pkg_est)}GB) 포함</span></div>
       ${t.error ? `<div class="err">지난 설치가 멈췄어요: ${esc(t.error)}</div>` : ""}
-      <div class="lrow"><span class="hint grow">인터넷 속도에 따라 수십 분 걸려요. 중간에 끊겨도 다시 누르면 이어서 받아요.</span>${t.error ? '<button class="btn sm" id="dtLog">설치 기록</button>' : ""}<button class="btn primary" id="dtGo"${g.ok && d.free >= need * 1.1 + 2e9 ? "" : " disabled"}>그림도구 설치</button></div>`;
+      <div class="lrow"><span class="hint grow">인터넷 속도에 따라 수십 분 걸려요. 중간에 끊겨도 다시 누르면 이어서 받아요.</span><button class="btn primary" id="dtGo"${g.ok && d.free >= need * 1.1 + 2e9 ? "" : " disabled"}>그림도구 설치</button></div>`;
   }
   el.innerHTML = h;
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   on("#dtCancel", async () => { await call("drawtool_cancel"); toast("설치를 멈추는 중이에요.", "info", 2000); setTimeout(() => loadDT(false), 1200); });
   on("#dtDir", async () => { const r = await call("drawtool_pick_dir"); if (r && !r.cancel) { DT = r; renderDT(); } });
-  on("#dtLog", () => call("drawtool_open_log"));
-  on("#dtDrawLog", () => call("drawtool_open_log", "draw"));
   on("#dtOff", async () => { if (d.batch_busy) await call("batch_stop"); await dtStop(); loadDT(false); renderABPrev(); });
   const pz = $("#dtPause"); if (pz) pz.onchange = () => { S.settings.pause_on_fm = pz.checked; call("set_option", "pause_on_fm", pz.checked); };
   on("#dtGo", async () => {

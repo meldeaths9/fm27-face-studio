@@ -71,6 +71,46 @@ def gpu_info() -> dict:
             "tight": mem < 11.5}
 
 
+def kill_tree(p) -> None:
+    """프로세스와 그 자식까지 끈다. (venv 의 python.exe 는 진짜 파이썬을 자식으로 띄우는 껍데기라 껍데기만 끄면 그림도구가 남는다)"""
+    if not p or p.poll() is not None:
+        return
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW, timeout=15)
+        if p.poll() is None:
+            p.kill()
+    except Exception:  # noqa: BLE001
+        try:
+            p.kill()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def tidy_models(root: Path) -> None:
+    """모델 폴더 정리: 받다 만 조각, 예전에 받은 안 쓰는 무게 파일(색인에 없는 .safetensors)을 지운다."""
+    for mdir in (root / "models").glob("*"):
+        if not mdir.is_dir():
+            continue
+        shutil.rmtree(mdir / ".cache", ignore_errors=True)          # 받기 도중 기록·조각
+        for idx in mdir.glob("*/*.safetensors.index.json"):
+            try:
+                keep = set(json.loads(idx.read_text(encoding="utf-8")).get("weight_map", {}).values())
+            except Exception:  # noqa: BLE001
+                continue
+            if not keep:
+                continue
+            for f in idx.parent.glob("*.safetensors"):
+                if f.name not in keep:
+                    try:
+                        f.unlink()
+                        log.info("안 쓰는 모델 조각 지움: %s", f)
+                    except OSError:
+                        pass
+    shutil.rmtree(root / "cache" / "hf", ignore_errors=True)
+    shutil.rmtree(root / "cache" / "uv", ignore_errors=True)
+
+
 def dir_size(p: Path) -> int:
     total = 0
     stack = [p]
@@ -171,6 +211,14 @@ class DrawTool:
         with self.lock:
             task = dict(self.task)
         st = self.state()
+        if st.get("ready") and not st.get("tidy") and not task.get("active"):
+            try:                                 # 예전 설치: 한 번 정리하고 용량 다시 재기
+                tidy_models(self.root)
+                st["used"] = dir_size(self.root)
+                st["tidy"] = 1
+                self._save_state(st)
+            except Exception as e:  # noqa: BLE001
+                log.warning("그림도구 폴더 정리 실패: %s", e)
         models = {}
         for k, m in MODELS.items():
             models[k] = {"name": m["name"], "size": m["size"], "required": m["required"],
@@ -414,9 +462,10 @@ class DrawTool:
                 with self.lock:
                     self.task.pop("model", None)
                     self.task.pop("files", None)
-            shutil.rmtree(self.root / "cache" / "hf" / "xet", ignore_errors=True)    # 빠른 받기 조각 캐시
+            tidy_models(self.root)
             st = self.state()
             st["used"] = dir_size(self.root)
+            st["tidy"] = 1
             self._save_state(st)
             self._step("설치 끝")
         except Exception as e:  # noqa: BLE001
@@ -677,12 +726,7 @@ class Runner:
             return False
         if force and self.lock.locked():
             self.killed = True
-            p = self.proc
-            if p and p.poll() is None:
-                try:
-                    p.kill()
-                except Exception:  # noqa: BLE001
-                    pass
+            kill_tree(self.proc)
             return True
         p, self.proc = self.proc, None
         self.state = "off"
@@ -691,10 +735,7 @@ class Runner:
                 p.stdin.write(b'{"quit":true}\n'); p.stdin.flush()      # type: ignore[union-attr]
                 p.wait(10)
             except Exception:  # noqa: BLE001
-                try:
-                    p.kill()
-                except Exception:  # noqa: BLE001
-                    pass
+                kill_tree(p)
         return True
 
     def draw(self, prompt: str, refs: list, out: Path, steps: int = 0, seed: int = 0, key: str = "std") -> dict:
@@ -710,7 +751,7 @@ class Runner:
                 try:
                     p.stdin.write(b'{"quit":true}\n'); p.stdin.flush(); p.wait(15)
                 except Exception:  # noqa: BLE001
-                    p.kill()
+                    kill_tree(p)
             if not self.proc or self.proc.poll() is not None:
                 try:
                     self._start(key)
