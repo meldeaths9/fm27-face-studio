@@ -1703,7 +1703,7 @@ async function renderABPrev() {
   const off = $("#abPrevOff");
   if (off) off.onclick = async () => { await call("batch_stop"); await dtStop(); renderABPrev(); loadDT(false); };
   const sp = $("#abPrevStop");
-  if (sp) sp.onclick = async () => { await call("batch_stop"); toast("지금 그리는 것까지만 하고 멈춰요.", "info", 2500); renderABPrev(); };
+  if (sp) sp.onclick = async () => { await call("batch_stop"); toast("멈췄어요.", "info", 1800); renderABPrev(); };
   if (st.running) abPrevTimer = setTimeout(renderABPrev, 2000);
 }
 async function showABSetup() {
@@ -1748,6 +1748,7 @@ function renderABEngines() {
       sel.value = c.dataset.id; AB.eng = c.dataset.id;
       AB.localModel = c.dataset.id === "local_adv" ? "adv" : "std";
       abPrice();
+      try { renderDT(); } catch (_) { /* 무시 */ }
     };
     const hb = c.querySelector(".enghelp");
     if (hb) hb.onclick = (e) => { e.stopPropagation(); const t = c.querySelector(".engtip"); t.hidden = !t.hidden; hb.classList.toggle("on", !t.hidden); };
@@ -1815,16 +1816,18 @@ function renderDT() {
       ${t.last ? `<div class="hint" style="font-family:Consolas,monospace;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>` : ""}
       <div class="lrow"><span class="hint grow">이 창을 닫아도 설치는 계속돼요. 큰 파일은 한동안 멈춘 것처럼 보일 수 있어요.</span><button class="btn sm" id="dtLog">설치 기록</button><button class="btn sm" id="dtCancel">설치 취소</button></div>`;
   } else if (d.installed) {
-    h += `<div class="mlist">` + Object.entries(d.models).map(([k, m]) => `<div class="mrow2">${m.installed ? '<span class="done">✓</span>' : '<span class="nd">·</span>'}<span class="grow">${esc(m.name.replace(/\s*\(.*\)/, ""))}</span><span class="sz">${gb(m.size)}GB</span>${m.installed ? "" : `<button class="btn sm" data-add="${k}">받기</button>`}</div>`).join("") + `</div>`;
+    const mk = AB.localModel === "adv" ? "adv" : "std", m = d.models[mk];
+    h += `<div class="mlist"><div class="mrow2">${m.installed ? '<span class="done">✓</span>' : '<span class="nd">·</span>'}<span class="grow">${esc(m.name.replace(/\s*\(.*\)/, ""))} 모델</span><span class="sz">${m.installed ? "받음 · " : ""}약 ${gb(m.size)}GB</span>${m.installed ? "" : `<button class="btn sm" data-add="${mk}">받기</button>`}</div></div>`;
     h += `<label class="lpause"><span class="switch"><input type="checkbox" id="dtPause"${S.settings.pause_on_fm ? " checked" : ""}><i></i></span><span>FM27이 켜져 있으면 잠깐 멈추기<small>게임을 끄면 이어서 그려요</small></span></label>`;
     h += `<div class="lbtns"><span class="hint grow" title="${esc(d.root)}">설치됨 · ${gb(d.used || 0)}GB</span>${d.runner && d.runner.state !== "off" ? `<button class="btn sm warnb" id="dtOff" title="그래픽카드·메모리를 바로 돌려줘요">${d.batch_busy ? "멈추고 끄기" : "그림도구 끄기"}</button>` : ""}<button class="btn sm ghost" id="dtLog">설치 기록</button><button class="btn sm ghost" id="dtDrawLog">그리기 기록</button><button class="btn sm ghost" id="dtDel">지우기</button></div>
     ${d.runner && d.runner.state !== "off" ? `<div class="abwarn"><span>⚠ ${DT_WARN}</span></div>` : ""}`;
   } else {
-    const adv = $("#dtAdv") ? $("#dtAdv").checked : false;
+    const adv = AB.localModel === "adv";
     const need = d.pkg_est + d.models.std.size + (adv ? d.models.adv.size : 0);
     h += `<div class="lrow"><b>설치 폴더</b><code>${esc(d.root)}</code><button class="btn sm" id="dtDir">폴더 바꾸기</button></div>
-      <div class="mrow"><span class="done">✓ 필수</span><span>${esc(d.models.std.name)}</span><span class="sz">약 ${gb(d.models.std.size)}GB · 얼굴·유니폼 참고 가능</span></div>
-      <div class="mrow"><label class="switch"><input type="checkbox" id="dtAdv"${adv ? " checked" : ""}><i></i>${esc(d.models.adv.name)}</label><span class="sz">약 ${gb(d.models.adv.size)}GB · 사진 느낌 더 좋음, 글로만 그림 (선택)</span></div>
+      ${adv ? `<div class="mrow"><span>${esc(d.models.adv.name)}</span><span class="sz">약 ${gb(d.models.adv.size)}GB</span></div>
+      <div class="mrow"><span class="hint">고급도 그림도구 본체가 필요해서 일반(${esc(d.models.std.name)}, 약 ${gb(d.models.std.size)}GB)을 같이 받아요.</span></div>`
+      : `<div class="mrow"><span>${esc(d.models.std.name)}</span><span class="sz">약 ${gb(d.models.std.size)}GB</span></div>`}
       <div class="lrow"><span>받는 용량 약 <b>${gb(need)}GB</b> · 남은 공간 ${gb(d.free)}GB</span>${d.free < need * 1.1 + 2e9 ? '<span class="gpu no">공간이 모자라요. 폴더를 다른 드라이브로 바꿔 주세요.</span>' : ""}<span class="hint">프로그램(파이썬·PyTorch 약 ${gb(d.pkg_est)}GB) 포함</span></div>
       ${t.error ? `<div class="err">지난 설치가 멈췄어요: ${esc(t.error)}</div>` : ""}
       <div class="lrow"><span class="hint grow">인터넷 속도에 따라 수십 분 걸려요. 중간에 끊겨도 다시 누르면 이어서 받아요.</span>${t.error ? '<button class="btn sm" id="dtLog">설치 기록</button>' : ""}<button class="btn primary" id="dtGo"${g.ok && d.free >= need * 1.1 + 2e9 ? "" : " disabled"}>그림도구 설치</button></div>`;
@@ -1836,10 +1839,9 @@ function renderDT() {
   on("#dtLog", () => call("drawtool_open_log"));
   on("#dtDrawLog", () => call("drawtool_open_log", "draw"));
   on("#dtOff", async () => { if (d.batch_busy) await call("batch_stop"); await dtStop(); loadDT(false); renderABPrev(); });
-  const adv = $("#dtAdv"); if (adv) adv.onchange = renderDT;
   const pz = $("#dtPause"); if (pz) pz.onchange = () => { S.settings.pause_on_fm = pz.checked; call("set_option", "pause_on_fm", pz.checked); };
   on("#dtGo", async () => {
-    const keys = ["std"].concat($("#dtAdv").checked ? ["adv"] : []);
+    const keys = ["std"].concat(AB.localModel === "adv" ? ["adv"] : []);
     const r = await call("drawtool_install", keys);
     if (r && r.error) { toast(r.error, "err", 4500); return; }
     if (r) { DT = r; renderDT(); loadDT(false); }
@@ -1952,13 +1954,14 @@ $("#abRefresh").onclick = async () => {
 $("#abX").onclick = () => $("#abClose").click();
 $("#abClose").onclick = () => {
   $("#abModal").classList.remove("on"); stopABPoll(); AB.preselect = null;
-  if (!AB.running) call("drawtool_stop");          // 다 그렸으면 그림도구를 바로 꺼서 메모리 돌려주기
+  // 창을 닫으면 그리던 건 바로 멈추고, 그림도구도 꺼서 메모리를 돌려준다
+  call("batch_stop").then(() => call("drawtool_stop", true));
 };
 $("#abGo").onclick = async () => {
   const list = abTargets(), pr = AB.price || {};
   if (!list.length) return;
   const prev = await call("batch_status");
-  if (prev && prev.running) { toast("지금 그리는 게 끝나거나 멈춘 뒤에 새로 시작할 수 있어요.", "err", 3500); return; }
+  if (prev && prev.running) await call("batch_stop");
   const left = prev ? prev.counts.done : 0;
   if (left && !await confirmBox("새로 그리기", `지난번 그림 ${left}장이 지워져요. 대기열에 넣을 게 있으면 먼저 '보러 가기'에서 넣어 주세요.\n\n지우고 새로 그릴까요?`, "지우고 시작", true)) return;
   if (pr.kind === "paid" && !await confirmBox("요금 확인", `${list.length}명을 그려요. 예상 요금은 약 ${won(pr.won * list.length)}원이에요.\n\n요금은 API 키에 연결한 결제에서 빠져나가요. 시작할까요?`, "시작")) return;
@@ -2189,7 +2192,7 @@ async function openABBig(it) {
 $("#abBigX").onclick = () => $("#abBig").classList.remove("on");
 $("#abBigAgain").onclick = () => { $("#abBig").classList.remove("on"); if (AB.big) abAgain([AB.big.id]); };
 $("#abBigDrop").onclick = () => { $("#abBig").classList.remove("on"); if (AB.big) abDrop([AB.big.id]); };
-$("#abStop").onclick = async () => { await call("batch_stop"); toast("지금 그리는 것까지만 하고 멈춰요.", "info", 2500); };
+$("#abStop").onclick = async () => { await call("batch_stop"); toast("멈췄어요.", "info", 1800); };
 $("#abResume").onclick = async () => { if (AB.web) { AB.wi = null; showABWeb(); return; } const st = await call("batch_resume"); if (st) { renderABRun(st); startABPoll(); } };
 $("#abSelAll").onclick = () => { AB.items.filter((i) => i.status === "done").forEach((i) => AB.pick.add(i.id)); abQueueBtn(); $$("#abResults .abp.done").forEach((e) => e.classList.add("on")); };
 $("#abClearAll").onclick = async () => {
@@ -2263,11 +2266,7 @@ async function openLook(p) {
   const r = await call("look_get", p.uid);
   if (!r || r.error) { toast((r && r.error) || "외모를 못 불러왔어요"); return; }
   LK.who = p; LK.opts = r.opts; LK.now = r.now || {}; LK.touched = {};
-  const many = AB.sel.has(p.uid) && abTargets().length > 1;
   $("#lookName").textContent = p.name || p.uid;
-  $("#lookAllRow").hidden = !many;
-  $("#lookAll").checked = false;
-  $("#lookAllN").textContent = abTargets().length;
   $("#lookKnown").textContent = r.known ? "게임 외모 기록을 바탕으로 보여 줘요. 틀린 것만 고치면 돼요." : "게임 외모 기록이 없어요. 고르지 않은 칸은 사진에서 추정하거나 비워 둬요.";
   renderLook();
   $("#lookPop").classList.add("on");
@@ -2289,7 +2288,7 @@ function renderLook() {
     LK.touched[k] = val; renderLook();
   });
 }
-function lookTargets() { return $("#lookAll").checked ? abTargets().map((p) => p.uid) : [LK.who.uid]; }
+function lookTargets() { return [LK.who.uid]; }
 function lookApply(items) {
   for (const p of AB.people) { const x = items[p.uid]; if (x) { p.look = x.look; p.look_ed = x.look_ed; } }
   renderABPeople();

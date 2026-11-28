@@ -56,6 +56,7 @@ class Batch:
         self.meta: dict = {}
         self.running = False
         self._stop = False
+        self.gen = 0            # 시작할 때마다 +1 / 멈추면 +1 → 예전 일꾼은 결과를 버리고 끝난다
         self._thread: threading.Thread | None = None
         self._load()
 
@@ -124,12 +125,38 @@ class Batch:
             if self.running:
                 return
             self.running, self._stop = True, False
+            self.gen += 1
+            gen = self.gen
             self.post = post
-        self._thread = threading.Thread(target=self._run, args=(make_job, max(1, min(int(workers), 4))), daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(make_job, max(1, min(int(workers), 4)), gen), daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
-        self._stop = True
+        """바로 멈춘다.
+        내 PC 그림도구: 그리던 걸 바로 끊고 그 사람은 대기로.
+        유료·웹 API: 이미 보낸 요청은 돈이 나가니 끝까지 받아서 남긴다 (새로 보내지는 않음)."""
+        local = self.meta.get("engine") == "local"
+        with self.lock:
+            was = self.running
+            self._stop = True
+            self.gen += 1
+            if local:
+                for it in self.items:
+                    if it["status"] == "running":
+                        it["status"] = "wait"
+            self.running = False
+            self.paused = False
+            self.save()
+        if was and local:
+            try:
+                from . import drawtool
+                for r in drawtool._RUNNERS.values():
+                    r.stop(force=True)        # 그리던 그림도구 일을 바로 끊는다
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _dead(self, gen: int) -> bool:
+        return self._stop or self.gen != gen
 
     def _next(self) -> dict | None:
         with self.lock:
@@ -138,9 +165,9 @@ class Batch:
                 it["status"] = "running"
             return it
 
-    def _run(self, make_job, workers: int) -> None:
+    def _run(self, make_job, workers: int, gen: int) -> None:
         try:
-            ts = [threading.Thread(target=self._worker, args=(make_job,), daemon=True) for _ in range(workers)]
+            ts = [threading.Thread(target=self._worker, args=(make_job, gen), daemon=True) for _ in range(workers)]
             for t in ts:
                 t.start()
                 time.sleep(0.4)
@@ -148,6 +175,8 @@ class Batch:
                 t.join()
         finally:
             with self.lock:
+                if self.gen != gen:          # 이미 멈췄거나 새로 시작함
+                    return
                 for it in self.items:
                     if it["status"] == "running":
                         it["status"] = "wait"
@@ -155,13 +184,13 @@ class Batch:
                 self.paused = False
                 self.save()
 
-    def _wait_pause(self) -> None:
+    def _wait_pause(self, gen: int = -1) -> None:
         """FM27이 켜져 있으면 꺼질 때까지 쉰다 (옵션)."""
         chk = getattr(self, "pause_check", None)
         if not chk:
             return
         last = 0.0
-        while not self._stop:
+        while not self._stop and (gen < 0 or self.gen == gen):
             if time.time() - last >= 10:
                 last = time.time()
                 try:
@@ -175,29 +204,41 @@ class Batch:
                 drawtool.stop_all()            # 쉬는 동안 그래픽카드 메모리도 돌려준다
             time.sleep(1)
 
-    def _worker(self, make_job) -> None:
+    def _worker(self, make_job, gen: int) -> None:
         pid, cfg = self.meta.get("engine"), dict(self.meta.get("cfg") or {})
-        while not self._stop:
-            self._wait_pause()
-            if self._stop:
+        while not self._dead(gen):
+            self._wait_pause(gen)
+            if self._dead(gen):
                 return
             it = self._next()
             if not it:
                 return
             try:
                 prompt, photos = make_job(it, self.meta)
-                im = _square(self._gen(pid, cfg, prompt, photos))
+                im = _square(self._gen(pid, cfg, prompt, photos, gen))
+                late = self._dead(gen)
+                if late and (pid == "local" or not any(i is it for i in self.items)):
+                    return                       # 그림도구는 버리고, 목록에서 빠진 사람도 버린다
                 if getattr(self, "post", None):
                     im = self.post(im, it, self.meta)
                 png = self.dir / f"{it['id']}_{int(time.time())}.png"
                 im.save(png, "PNG")
                 with self.lock:
+                    if late and not any(i is it for i in self.items):
+                        png.unlink(missing_ok=True)
+                        return
                     self._drop(it)
                     it.update(status="done", png=str(png), err="", prompt=prompt)
                     it["tries"] = it.get("tries", 0) + 1
                     self.meta["spent"] = self.meta.get("spent", 0) + 1
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
+                if self._dead(gen):
+                    with self.lock:
+                        if it.get("status") == "running":
+                            it["status"] = "wait"
+                    self.save()
+                    return
                 if "__stopped__" in msg:          # 사용자가 그림도구를 끔 → 그 사람은 다시 대기로
                     with self.lock:
                         it.update(status="wait", err="")
@@ -211,10 +252,11 @@ class Batch:
                     self._stop = True      # 키 문제면 남은 사람도 다 실패하니 멈춘다
             self.save()
 
-    def _gen(self, pid, cfg, prompt, photos):
+    def _gen(self, pid, cfg, prompt, photos, gen: int = -1):
+        stopped = lambda: self._stop or (gen >= 0 and self.gen != gen)  # noqa: E731
         wait = 15
         for n in range(4):
-            if self._stop:
+            if stopped():
                 raise RuntimeError("멈췄어요")
             try:
                 return providers.generate(pid, cfg, prompt, photos or None)
@@ -224,7 +266,7 @@ class Batch:
                 if not busy or n == 3:
                     raise
                 for _ in range(wait):        # 사용량 제한 → 쉬었다 다시
-                    if self._stop:
+                    if stopped():
                         raise RuntimeError("멈췄어요") from None
                     time.sleep(1)
                 wait *= 2

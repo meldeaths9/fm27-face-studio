@@ -1110,4 +1110,3 @@ details.info .form { margin-top: 4px; }
 .lkrow .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .lkrow .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .lkrow .sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
-.lkall { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: #e3e8f5; }
