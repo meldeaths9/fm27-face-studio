@@ -25,13 +25,11 @@ PRICE_USD = {
     "grok-imagine-image-2.0": 0.07,
 }
 WON_PER_USD = 1450
-AUTO_ENGINES = ("local", "gemini", "openai", "xai", "codex", "cloudflare")
+AUTO_ENGINES = ("local", "gemini", "openai", "xai", "codex")
 
 
 def price_of(pid: str, model: str, size: str = "") -> dict:
     """{"kind": "paid"|"free"|"sub", "usd": 1장 값}"""
-    if pid == "cloudflare":
-        return {"kind": "free", "usd": 0.0}
     if pid == "codex":
         return {"kind": "sub", "usd": 0.0}
     if pid == "local":

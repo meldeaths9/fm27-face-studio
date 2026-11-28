@@ -10,9 +10,6 @@ const GROUPS = { local: "내 PC · 무료", free_web: "무료 · 웹에서 직�
 const TAG = { local: ["free", "내 PC"], free_web: ["free", "무료"], free_auto: ["free", "무료"], sub: ["sub", "구독"], api: ["paid", "유료"] };
 const HOWTO = {
   web_gemini: ["'사이트 열기'를 누르면 프롬프트가 복사되고 제미나이가 열려요.", "참고 사진을 켰으면 사진 파일이 있는 폴더가 같이 열려요. 사진을 제미나이 입력창에 끌어다 놓아요.", "입력창에 Ctrl+V로 프롬프트를 붙여넣고 보내요.", "완성된 사진을 우클릭 → 이미지 복사 후, 이 프로그램에서 Ctrl+V."],
-  web_chatgpt: ["'사이트 열기'를 누르면 프롬프트가 복사되고 챗GPT가 열려요.", "참고 사진을 켰으면 사진 파일을 입력창에 끌어다 놓아요.", "Ctrl+V로 프롬프트를 붙여넣고 보내요.", "완성된 사진을 복사해서 이 프로그램에서 Ctrl+V."],
-  web_grok: ["'사이트 열기'를 누르면 프롬프트가 복사되고 그록 Imagine이 열려요.", "참고 사진을 켰으면 사진 파일을 끌어다 놓아요.", "Ctrl+V로 프롬프트를 붙여넣고 만들어요.", "완성된 사진을 복사해서 이 프로그램에서 Ctrl+V."],
-  cloudflare: ["dash.cloudflare.com 에서 무료 계정을 만들어요.", "오른쪽 위 계정 메뉴의 Account ID를 복사해 아래 '계정 ID'에 넣어요.", "내 프로필 → API 토큰 → 토큰 만들기 → 'Workers AI' 템플릿으로 만든 토큰을 '토큰'에 넣어요.", "하루 무료 사용량 안에서 버튼 하나로 생성돼요. 참고 사진은 못 보내요."],
   local: ["엔비디아(RTX) 그래픽카드가 필요해요. 그래픽카드 메모리 8GB 이상.", "첫 화면의 'AI로 한꺼번에 그리기' → 그리는 곳에서 '내 PC 그림도구'를 고르면 설치·지우기 칸이 나와요.", "처음 설치할 때 20GB 안팎을 받아요."],
   codex: ["ChatGPT 유료 구독(Plus 이상)이 필요해요.", "Node.js 설치 후 명령 프롬프트에서: npm i -g @openai/codex", "codex login 으로 ChatGPT 계정 로그인.", "프로그램을 다시 켜면 '설치됨'으로 바뀌어요. 한 장에 30초~1분 걸려요."],
   gemini: ["aistudio.google.com/apikey 에서 키를 만들어요.", "이미지 생성은 결제를 등록한 계정에서만 돼요 (무료 키는 오류).", "키를 아래에 넣어요."],
@@ -20,7 +17,7 @@ const HOWTO = {
   xai: ["console.x.ai 에서 키를 만들어요.", "크레딧 충전이 필요해요.", "키를 아래에 넣어요. 참고 사진은 못 보내요."],
 };
 const BILLING_URL = { gemini: "https://aistudio.google.com/billing", openai: "https://platform.openai.com/settings/organization/billing/overview", xai: "https://console.x.ai/" };
-const KEY_URL = { gemini: "https://aistudio.google.com/apikey", openai: "https://platform.openai.com/api-keys", xai: "https://console.x.ai/", cloudflare: "https://dash.cloudflare.com/" };
+const KEY_URL = { gemini: "https://aistudio.google.com/apikey", openai: "https://platform.openai.com/api-keys", xai: "https://console.x.ai/" };
 
 const S = {
   kind: "player",
@@ -1072,9 +1069,8 @@ function renderAIDetail() {
   const c = setAI[a.id] || {};
   const [tc, tl] = TAG[a.group];
   let fields = "";
-  if (a.group === "api" || a.id === "cloudflare") {
-    if (a.id === "cloudflare") fields += `<div><span class="lbl">계정 ID (Account ID)</span><label class="field"><input data-f="account" value="${esc(c.account || "")}"></label></div>`;
-    fields += `<div><span class="lbl">${a.id === "cloudflare" ? "토큰 (API Token)" : "API 키"}</span><div class="rowf"><label class="field"><input data-f="key" type="password" value="${esc(c.key || "")}"></label><button class="btn" id="btnShowKey">보기</button></div></div>`;
+  if (a.group === "api") {
+    fields += `<div><span class="lbl">API 키</span><div class="rowf"><label class="field"><input data-f="key" type="password" value="${esc(c.key || "")}"></label><button class="btn" id="btnShowKey">보기</button></div></div>`;
     if (a.models && a.models.length) {
       const cur = c.model || "", known = a.models.some((m) => m.id === cur) || !cur;
       fields += `<div><span class="lbl">모델 <span class="hint">· 1장 예상 요금 (1024px)</span></span>
@@ -1753,7 +1749,7 @@ async function showABSetup() {
   AB.total = r.total; AB.max = r.max;
   renderABPeople();
 }
-const ENG_DESC = { web: "제미나이 웹에 한 명씩 붙여넣어요", local: "사진·유니폼을 보고 그려요 · 한 명 약 10초", local_adv: "유니폼은 못 입혀요 · 글로만 그려요 · 한 명 약 30초", gemini: "한 명 약 100원", openai: "쓴 만큼 요금", xai: "쓴 만큼 요금", codex: "ChatGPT 구독 사용량으로", cloudflare: "하루 무료 한도 · 참고 사진 못 보내요" };
+const ENG_DESC = { web: "제미나이 웹에 한 명씩 붙여넣어요", local: "사진·유니폼을 보고 그려요 · 한 명 약 10초", local_adv: "유니폼은 못 입혀요 · 글로만 그려요 · 한 명 약 30초", gemini: "한 명 약 100원", openai: "쓴 만큼 요금", xai: "쓴 만큼 요금", codex: "ChatGPT 구독 사용량으로" };
 function renderABEngines() {
   const sel = $("#abEngine"), cur = AB.eng || "";       // 처음엔 아무것도 안 고른 상태
   const loc = S.ai.find((x) => x.id === "local");

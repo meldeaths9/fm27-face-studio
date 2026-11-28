@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "1.9.47"
+VERSION = "1.9.48"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -335,8 +335,6 @@ class Api:
     def _ai_view(self) -> list[dict]:
         out = []
         for p in providers.PROVIDERS:
-            if p["id"] in providers.HIDDEN:
-                continue
             cfg = self._cfg.ai_cfg.get(p["id"], {})
             out.append({**p, "status": providers.status(p["id"], cfg),
                         "key": cfg.get("key", ""), "account": cfg.get("account", ""), "size": cfg.get("size", ""),
@@ -352,7 +350,7 @@ class Api:
             "settings": {
                 "graphics_dir": c.graphics_dir, "output_size": c.output_size, "check_updates": c.check_updates, "beta_updates": bool(getattr(c, "beta_updates", False)), "pack_folder": c.pack_name, "bulk_crop": c.bulk_crop, "bulk_deco": c.bulk_deco, "pause_on_fm": bool(getattr(c, "pause_on_fm", False)), "tours_seen": list(c.tours_seen or []), "ab_deco": dict(c.ab_deco or {}),
                 "prompt_template": c.prompt_template, "send_photo": c.send_photo,
-                "ai_provider": c.ai_provider if c.ai_provider not in providers.HIDDEN else "web_gemini", "deco": c.deco, "prompt_lang": c.prompt_lang,
+                "ai_provider": c.ai_provider if c.ai_provider in providers.BY_ID else "web_gemini", "deco": c.deco, "prompt_lang": c.prompt_lang,
                 "expression": c.expression, "manager_outfit": c.manager_outfit, "ref_mode": c.ref_mode, "club_hints": c.club_hints,
             },
             "ai": self._ai_view(),
@@ -1641,7 +1639,7 @@ class Api:
         """사람 하나 → (프롬프트, 참고 사진들)."""
         person = dict(it["person"])
         task = meta.get("task", "face")
-        lang = "en" if self._cfg.prompt_lang == "en" or meta.get("engine") in ("cloudflare", "local") else "ko"
+        lang = "en" if self._cfg.prompt_lang == "en" or meta.get("engine") == "local" else "ko"
         kit = self._batch_kit(person, meta.get("kit_kind", "home"), meta) if meta.get("use_kit", True) else None
         hint = self._hint(person)
         if task == "kit":

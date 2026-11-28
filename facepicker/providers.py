@@ -24,19 +24,10 @@ from PIL import Image
 
 from . import gemini
 
-# 성능·한도가 아쉬워 화면에서 뺀 것들 (코드는 남겨 둠)
-HIDDEN = {"cloudflare", "web_chatgpt", "web_grok"}
-
 PROVIDERS = [
     # id, 이름, 묶음, 사진 참고 가능, 설명
     {"id": "web_gemini", "name": "제미나이 웹", "group": "free_web", "ref": True,
      "url": "https://gemini.google.com/app", "desc": "프롬프트를 복사하고 제미나이를 열어요. 무료 계정으로 하루 여러 장."},
-    {"id": "web_chatgpt", "name": "챗GPT 웹", "group": "free_web", "ref": True,
-     "url": "https://chatgpt.com/", "desc": "프롬프트를 복사하고 챗GPT를 열어요. 무료 계정은 하루 몇 장."},
-    {"id": "web_grok", "name": "그록 웹", "group": "free_web", "ref": True,
-     "url": "https://grok.com/imagine", "desc": "프롬프트를 복사하고 그록을 열어요."},
-    {"id": "cloudflare", "name": "Cloudflare (FLUX)", "group": "free_auto", "ref": False,
-     "desc": "무료 계정만 있으면 버튼 하나로 자동 생성. 하루 무료 사용량 안에서. 참고 사진은 못 보내요."},
     {"id": "codex", "name": "ChatGPT 구독 (Codex CLI)", "group": "sub", "ref": True,
      "desc": "ChatGPT 구독 사용량으로 생성. Codex CLI 설치와 로그인이 필요해요. (실험 기능)"},
     {"id": "local", "name": "내 PC 그림도구", "group": "local", "ref": True,
@@ -53,7 +44,6 @@ DEFAULT_MODELS = {
     "gemini": "gemini-3.1-flash-image",
     "openai": "gpt-image-2",
     "xai": "grok-imagine-image-2.0",
-    "cloudflare": "@cf/black-forest-labs/flux-1-schnell",
 }
 
 # 설정 화면에서 고르는 모델 (이름, 1장 값 USD · 1024px 기준, 2026-11 요금표)
@@ -166,22 +156,6 @@ def gen_xai(cfg: dict, prompt: str, photo: Image.Image | None) -> Image.Image:
                                   {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}))
 
 
-def gen_cloudflare(cfg: dict, prompt: str, photo: Image.Image | None) -> Image.Image:
-    acc, token = cfg.get("account", "").strip(), cfg.get("key", "").strip()
-    if not acc or not token:
-        raise ProviderError("need_key")
-    model = cfg.get("model") or DEFAULT_MODELS["cloudflare"]
-    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}"
-    body = json.dumps({"prompt": prompt[:2048], "steps": 8}).encode()
-    j = _http(url, body, {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    res = j.get("result") or {}
-    if isinstance(res, dict) and res.get("image"):
-        img = res["image"]
-        return _fetch_image(img) if str(img).startswith("http") else _b64_image(img)
-    errs = j.get("errors") or []
-    raise ProviderError("이미지가 오지 않았어요: " + (errs[0].get("message") if errs else json.dumps(j)[:300]))
-
-
 def gen_gemini(cfg: dict, prompt: str, photo: Image.Image | None) -> Image.Image:
     key = cfg.get("key", "").strip()
     if not key:
@@ -263,7 +237,7 @@ def gen_local(cfg: dict, prompt: str, photo) -> Image.Image:
             pass
 
 
-GENERATORS = {"local": gen_local, "openai": gen_openai, "xai": gen_xai, "cloudflare": gen_cloudflare,
+GENERATORS = {"local": gen_local, "openai": gen_openai, "xai": gen_xai,
               "gemini": gen_gemini, "codex": gen_codex}
 
 
@@ -285,8 +259,6 @@ def status(pid: str, cfg: dict) -> str:
     if pid == "local":
         from . import drawtool
         return "설치됨" if drawtool.DrawTool(drawtool_root(cfg)).installed() else "설치 필요"
-    if pid == "cloudflare":
-        return "키 있음" if cfg.get("key") and cfg.get("account") else "키 없음"
     return "키 있음" if cfg.get("key") else "키 없음"
 
 

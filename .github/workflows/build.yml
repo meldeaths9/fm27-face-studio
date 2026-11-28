@@ -48,6 +48,8 @@ jobs:
           --add-data "plugin_dist;plugin_dist"
           --collect-submodules fmsave
           --collect-all backports.zstd
+          --exclude-module tkinter --exclude-module _tkinter --exclude-module unittest
+          --exclude-module pydoc_data --exclude-module lib2to3 --exclude-module idlelib --exclude-module test
           --splash assets/splash.png
           main.py
 
