@@ -130,7 +130,7 @@ async function copyText(t) {
 $$(".tab").forEach((b) => b.onclick = () => {
   $$(".tab").forEach((x) => x.classList.toggle("on", x === b));
   $$(".page").forEach((p) => p.classList.toggle("on", p.id === b.dataset.page));
-  if (b.dataset.page === "pageApplied") loadApplied();
+  if (b.dataset.page === "pageApplied") { loadApplied(); tourMaybe("applied", 700); }
   else requestAnimationFrame(drawStage);
 });
 
@@ -390,7 +390,7 @@ function showView(v) {
   const was = $("#viewEdit").classList.contains("on") ? "edit" : "browse";
   $("#viewBrowse").classList.toggle("on", v === "browse");
   $("#viewEdit").classList.toggle("on", v === "edit");
-  if (v === "edit") { if (was !== "edit") animate($("#viewEdit"), "anim-in-r"); requestAnimationFrame(drawStage); }
+  if (v === "edit") { if (was !== "edit") animate($("#viewEdit"), "anim-in-r"); requestAnimationFrame(drawStage); tourMaybe("edit", 500); }
   else if (was === "edit") animate($("#viewBrowse"), "anim-in-l");
 }
 function inEdit() { return $("#viewEdit").classList.contains("on") && $("#pageMake").classList.contains("on"); }
@@ -1288,6 +1288,7 @@ function applyState(st) {
   if (st.pack_moved === "moved") toast("내 사진 폴더 이름을 zzz_FMFaceStudio로 바꿨어요.\n이제 다른 페이스팩보다 내 사진이 먼저 보여요. (게임을 켜 놨다면 한 번 껐다 켜 주세요)", "ok", 8000);
   else if (st.pack_moved === "failed") toast("내 사진 폴더 이름을 바꾸지 못했어요. FM27을 끄고 프로그램을 다시 켜 주세요.", "err", 8000);
   setTimeout(() => checkUpdate(false), 200);
+  tourMaybe("main", 1200);
   setTimeout(async () => {             // 지난번에 튕겼으면 한 번 물어보기
     const rp = await call("report_pending");
     if (!rp || !rp.crash) return;
@@ -1439,6 +1440,7 @@ function openReport(why) {
 }
 const closeReport = () => $("#mReport").classList.remove("on");
 $("#btnReport").onclick = () => openReport("");
+$("#btnFix").onclick = () => openReport("");
 $("#repX").onclick = closeReport;
 $("#repNo").onclick = closeReport;
 $("#repGo").onclick = async () => {
@@ -1539,6 +1541,7 @@ $$("#bDeco button").forEach((b) => b.onclick = () => {
 function openBulk(files) {
   renderBulkOpts();
   $("#bulkModal").classList.add("on");
+  tourMaybe("bulk", 400);
   if (files && files.length) bulkFromFiles(files);
   else if (!S.bulk.length) { $("#bulkHelp").hidden = false; $("#bulkTable").hidden = true; renderBulkSum(); }
 }
@@ -2392,6 +2395,7 @@ function setABStep(n) {
   $("#abGo").hidden = n !== 3;
   updABStepBtns();
   if (n === 3) loadABTpl();
+  tourMaybe(n === 1 ? "ab" : n === 2 ? "ab2" : "ab3", 450);
 }
 function updABStepBtns() {
   if ($("#abSetup").hidden) return;
@@ -2403,3 +2407,124 @@ function updABStepBtns() {
 $("#abNextStep").onclick = () => setABStep((AB.step || 1) + 1);
 $("#abPrevStep").onclick = () => setABStep((AB.step || 1) - 1);
 $$("#abSteps button").forEach((b) => b.onclick = () => setABStep(+b.dataset.s));
+
+
+/* ================================================================== 화면 설명 (튜토리얼) */
+// 화면마다 처음 한 번 보여 주고, ? 버튼으로 다시 본다. el: 비출 곳(없거나 안 보이면 가운데에 말풍선만)
+const TOURS = {
+  main: [
+    { el: ".btool", t: "사람 찾기", d: "선수·스태프·감독을 고르고 이름이나 팀으로 찾아요.<br><b>내 팀</b>을 누르면 내가 맡은 팀만 보여요." },
+    { el: "#bgrid .pcard2", t: "카드", d: "카드 아래에 지금 상태가 보여요: <b>내 사진</b> · <b>사진 없음</b> · <b>다른 페이스팩</b>.<br>카드를 누르면 편집 화면으로 가요. <b>Ctrl·Shift 클릭</b>이나 <b>끌어서</b> 여러 명을 고를 수 있고, 사진 파일을 카드에 끌어다 놓으면 바로 대기열에 들어가요." },
+    { el: ".uidf", t: "UID로 바로 가기", d: "게임 프로필의 UID를 알면 여기에 넣고 Enter. 바로 그 사람 편집으로 가요." },
+    { el: "#btnAB", t: "AI로 그리기", d: "사진이 없는 선수도 <b>AI가 얼굴을 그려</b> 줘요.<br>카드를 여러 명 골라 놓고 누르면 그 사람들만 그려요." },
+    { el: "#btnBulk", t: "대량 변경", d: "사진 파일이 이미 있으면 <b>파일 이름을 선수 이름으로</b> 맞춰서 폴더째 한 번에 넣어요." },
+    { el: "#btnApply", t: "대기열 → 한 번에 적용", d: "바꾼 사진은 먼저 오른쪽 <b>대기열</b>에 모여요.<br><b>한 번에 적용</b>을 누르면 게임에 들어가요. FM27을 껐다 켜면 보여요. (플러그인이 있으면 바로)" },
+    { el: ".badges", t: "상태 점", d: "세이브 · FM27 · 플러그인 상태예요. <b>초록</b>이면 준비 끝. 누르면 자세히 보고 고칠 수 있어요." },
+    { el: '.tourq[data-tour="main"]', t: "다시 보기", d: "이 설명은 화면마다 있는 <b>?</b> 버튼으로 언제든 다시 볼 수 있어요." },
+  ],
+  ab: [
+    { el: "#abSteps", t: "세 단계", d: "<b>① 그리기 도구</b> → <b>② 결과물 · 그릴 사람</b> → <b>③ 프롬프트</b> 순서로 가요. 위 단계 이름을 눌러 옮겨 갈 수도 있어요." },
+    { el: "#abEngCards", t: "그리기 도구", d: "무료·유료와 <b>품질</b>이 적혀 있어요.<br>· <b>내 PC</b>: 내 그래픽카드로 무제한 (설치 필요)<br>· <b>웹사이트</b>: 제미나이 웹에 한 명씩 붙여넣기 (무료)<br>· <b>API</b>: 키를 넣으면 알아서 쭉 (유료, 품질 최고)" },
+    { el: "#abEngCards .enghelp", t: "? 설명", d: "카드의 <b>?</b>를 누르면 그 도구의 장단점과 설치 방법이 나와요." },
+    { el: "#abNextStep", t: "다음으로", d: "도구를 고르면 <b>다음</b>을 눌러 주세요." },
+  ],
+  ab2: [
+    { el: "#abTask", t: "결과물", d: "<b>증명사진</b>: 새 얼굴 · <b>유니폼만</b>: 지금 사진의 옷만 바꾸기 · <b>건조</b>: 경기 중 모습" },
+    { el: ".abkitgrid", t: "유니폼", d: "각자 구단 유니폼을 입혀요. 오른쪽에 입힐 유니폼이 보여요.<br>다른 걸 입히려면 <b>다른 유니폼 고르기</b>. 그림이 없는 구단은 게임에서 그 구단 화면을 한 번 열면 모여요." },
+    { el: "#abPeople", t: "그릴 사람", d: "눌러서 고르고 빼요. 이름 밑의 <b>외모 줄</b>을 누르면 인종·피부·머리를 고칠 수 있어요. 틀린 사람만 고치면 돼요." },
+  ],
+  ab3: [
+    { el: "#abTplSec", t: "프롬프트", d: "AI에게 보낼 글이에요. 바로 고칠 수 있어요.<br><b>{name}</b> 같은 칸에는 사람마다 이름·외모·유니폼이 들어가요. 아래 칸 버튼을 누르면 넣어져요. <b>처음대로</b>로 되돌려요." },
+    { el: "#abGo", t: "시작", d: "누르면 그리기 시작. 다 그리면 마음에 드는 걸 골라 <b>대기열에 넣기</b>. 창을 닫으면 멈춰요." },
+  ],
+  bulk: [
+    { el: "#bulkHelp", t: "파일 이름 = 선수 이름", d: "사진 파일 이름을 <b>목록에 보이는 이름 그대로</b> 지어 주세요. 폴더를 고르거나 사진을 끌어다 놓으면 알아서 짝지어요." },
+    { el: ".bulkopts", t: "자르기 · 꾸미기", d: "<b>얼굴 맞춤</b>: 얼굴을 찾아 가운데로 · <b>그대로</b>: 위쪽 기준으로만 자르기.<br>꾸미기를 <b>넣기</b>로 하면 이름 띠 같은 걸 다 같이 넣어요." },
+    { el: "#bulkGo", t: "대기열에 넣기", d: "짝지어진 걸 확인하고 누르면 대기열로 가요. 애매한 건 한 번 물어봐요." },
+  ],
+  edit: [
+    { el: "#stage", t: "사진", d: "사진을 <b>끌어다 놓거나</b> <b>Ctrl+V</b>로 붙여넣어요.<br>마우스 휠로 확대, 끌어서 위치를 맞춰요." },
+    { el: ".ptools", t: "사진 도구", d: "<b>얼굴 맞춤</b>: 얼굴을 찾아 알아서 자르기 · <b>배경 제거</b>: 배경을 지워요." },
+    { el: ".pvdeco", t: "꾸미기", d: "<b>이름 넣기</b>와 <b>둥근 모서리</b>. 왼쪽이 게임에 들어갈 모습이에요." },
+    { el: ".aicard", t: "이 사람 AI로 그리기", d: "사진이 없으면 여기서 바로 AI로 그릴 수 있어요." },
+    { el: "#btnAdd", t: "대기열에 추가", d: "다 됐으면 추가. <b>이전·다음</b> 버튼(Alt+←/→)으로 옆 선수로 넘어가요." },
+  ],
+  applied: [
+    { el: "#agrid", t: "적용된 얼굴", d: "게임에 들어간 내 사진들이에요. 다음에 FM27을 켜면 보여요." },
+    { el: "#btnConflict", t: "충돌 검사", d: "다른 페이스팩과 <b>같은 선수가 겹치는지</b> 봐요. 겹치면 어느 쪽이 보일지 알려 줘요." },
+    { el: ".atool", t: "게임에서 빼기", d: "카드를 골라 <b>선택한 것 게임에서 빼기</b>를 누르면 원래 얼굴로 돌아가요." },
+  ],
+};
+const TOUR = { name: "", i: 0, steps: [] };
+function tourSeen(n) { return (S.settings.tours_seen || []).includes(n); }
+function tourMark(n) {
+  const l = S.settings.tours_seen || [];
+  if (!l.includes(n)) { l.push(n); S.settings.tours_seen = l; call("set_option", "tours_seen", l); }
+}
+function tourMaybe(n, delay = 400) {
+  if (!S.settings || tourSeen(n) || TOUR.name) return;
+  setTimeout(() => { if (!tourSeen(n) && !TOUR.name) startTour(n); }, delay);
+}
+function startTour(n) {
+  if (!TOURS[n]) return;
+  TOUR.name = n; TOUR.i = 0; TOUR.steps = TOURS[n];
+  let ov = $("#tour");
+  if (!ov) {
+    ov = document.createElement("div"); ov.id = "tour";
+    ov.innerHTML = `<div class="tspot" id="tSpot"></div><div class="tbub" id="tBub"><div class="tcnt" id="tCnt"></div><b id="tT"></b><div id="tD"></div>
+      <div class="tbtns"><button class="btn sm ghost" id="tSkip">건너뛰기</button><span class="grow"></span><button class="btn sm" id="tPrev">‹ 이전</button><button class="btn sm primary" id="tNext">다음 ›</button></div></div>`;
+    document.body.appendChild(ov);
+    $("#tSkip").onclick = endTour;
+    $("#tPrev").onclick = () => { if (TOUR.i > 0) { TOUR.i--; showTourStep(); } };
+    $("#tNext").onclick = () => { if (TOUR.i < TOUR.steps.length - 1) { TOUR.i++; showTourStep(); } else endTour(); };
+    window.addEventListener("resize", () => { if (TOUR.name) showTourStep(); });
+  }
+  ov.classList.add("on");
+  showTourStep();
+}
+function endTour() {
+  if (TOUR.name) tourMark(TOUR.name);
+  TOUR.name = "";
+  const ov = $("#tour"); if (ov) ov.classList.remove("on");
+}
+function showTourStep() {
+  const st = TOUR.steps[TOUR.i]; if (!st) return endTour();
+  $("#tT").textContent = st.t; $("#tD").innerHTML = st.d;
+  $("#tCnt").textContent = `${TOUR.i + 1} / ${TOUR.steps.length}`;
+  $("#tPrev").disabled = TOUR.i === 0;
+  $("#tNext").textContent = TOUR.i === TOUR.steps.length - 1 ? "끝" : "다음 ›";
+  const el = st.el ? document.querySelector(st.el) : null;
+  const spot = $("#tSpot"), bub = $("#tBub");
+  let r = el ? el.getBoundingClientRect() : null;
+  if (r && (r.width < 2 || r.height < 2)) r = null;
+  if (el && r) { el.scrollIntoView({ block: "nearest", inline: "nearest" }); r = el.getBoundingClientRect(); }
+  const W = innerWidth, H = innerHeight, pad = 6;
+  if (!r) {
+    spot.style.cssText = `left:${W / 2}px;top:${H / 2}px;width:0;height:0`;
+    bub.style.left = `${(W - 380) / 2}px`; bub.style.top = `${H / 2 - 90}px`;
+    return;
+  }
+  const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad);
+  const w = Math.min(W - x - 4, r.width + pad * 2), h = Math.min(H - y - 4, r.height + pad * 2);
+  spot.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  const bw = 380, bh = bub.offsetHeight || 180;
+  let bx, by;
+  if (y + h + 12 + bh < H) { by = y + h + 12; bx = x; }                 // 아래
+  else if (y - 12 - bh > 0) { by = y - 12 - bh; bx = x; }              // 위
+  else if (x + w + 12 + bw < W) { bx = x + w + 12; by = y; }            // 오른쪽
+  else { bx = x - 12 - bw; by = y; }                                   // 왼쪽
+  bub.style.left = `${Math.max(10, Math.min(W - bw - 10, bx))}px`;
+  bub.style.top = `${Math.max(10, Math.min(H - bh - 10, by))}px`;
+}
+document.addEventListener("keydown", (e) => {
+  if (!TOUR.name) return;
+  if (e.key === "Escape") { e.stopImmediatePropagation(); endTour(); }
+  else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); $("#tNext").click(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); $("#tPrev").click(); }
+}, true);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".tourq"); if (!b) return;
+  e.stopPropagation();
+  const n = b.dataset.tour === "ab" ? (AB.step === 3 ? "ab3" : AB.step === 2 ? "ab2" : "ab") : b.dataset.tour;
+  startTour(n);
+}, true);

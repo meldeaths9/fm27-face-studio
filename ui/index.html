@@ -51,6 +51,7 @@
     <button class="pill" id="bPlugin" data-pop="plugin"><i></i><span>플러그인</span></button>
   </div>
   <span class="ver pywebview-drag-region" id="ver"></span>
+  <button class="btn sm ghost hfix" id="btnFix" title="개발자에게 오류 보내기"><svg class="i"><use href="#i-alert"/></svg>문제 해결</button>
   <button class="btn icon ghost" id="btnFolder" title="얼굴 폴더 열기"><svg class="i"><use href="#i-folder"/></svg></button>
   <button class="btn icon ghost" id="btnSettings" title="설정"><svg class="i"><use href="#i-gear"/></svg></button>
   <div class="winctl pywebview-drag-region" id="winctl">
@@ -73,6 +74,7 @@
       <div class="sp"></div>
       <button class="bigbtn bai" id="btnAB"><svg class="i"><use href="#i-wand"/></svg><span><b>AI로 그리기</b><small id="abCnt">지금 목록</small></span></button>
       <button class="bigbtn bblk" id="btnBulk"><svg class="i"><use href="#i-image"/></svg><span><b>대량 변경</b><small>사진 폴더로 한 번에</small></span></button>
+      <button class="btn icon ghost tourq" data-tour="main" title="이 화면 설명 다시 보기">?</button>
     </div>
     <div class="pb grow">
       <div class="btool">
@@ -100,6 +102,7 @@
       <div class="sp"></div>
       <div class="pn"><button class="btn sm" id="btnPrev" title="이전 선수 (Alt+←)">‹ 이전</button><span class="pnc" id="pnCount"></span><button class="btn sm" id="btnNext" title="다음 선수 (Alt+→)">다음 ›</button></div>
       <button class="btn sm ghost" id="btnKeys" title="단축키 (?)">⌨ 단축키</button>
+      <button class="btn icon ghost tourq" data-tour="edit" title="이 화면 설명 다시 보기">?</button>
     </div>
 
     <div class="ecol estage">
@@ -199,6 +202,7 @@
     <div class="bttl"><h1>적용된 얼굴</h1><div class="bsub"><span id="aStat"></span><span>다음에 FM27을 켜면 보여요</span></div></div>
     <div class="sp"></div>
     <label class="field asearch"><svg class="i"><use href="#i-search"/></svg><input id="aq" placeholder="이름 · 팀 · UID"></label>
+<button class="btn icon ghost tourq" data-tour="applied" title="이 화면 설명 다시 보기">?</button>
     <button class="btn accent" id="btnConflict"><svg class="i"><use href="#i-shield"/></svg>충돌 검사</button>
   </div>
   <div class="atool">
@@ -256,7 +260,7 @@
 <div class="pop" id="pop"></div>
 <div class="toasts" id="toasts"></div>
 <div class="modal" id="bulkModal"><div class="dlg bulk">
-  <div class="dh"><svg class="i ttl2"><use href="#i-image"/></svg><h3>대량 변경</h3><div class="sp"></div><span class="hint" id="bulkSum"></span>
+  <div class="dh"><svg class="i ttl2"><use href="#i-image"/></svg><h3>대량 변경</h3><button class="btn icon ghost tourq" data-tour="bulk" title="이 화면 설명 다시 보기">?</button><div class="sp"></div><span class="hint" id="bulkSum"></span>
     <button class="btn sm" id="bulkRepick" hidden title="다른 폴더 고르기"><svg class="i"><use href="#i-folder"/></svg>다른 폴더</button>
     <button class="btn sm" id="bulkRescan" hidden title="파일 이름을 고쳤으면 눌러 주세요">↻ 다시 읽기</button>
     <button class="btn sm" id="bulkReset" hidden title="처음 화면으로">처음으로</button></div>
@@ -280,7 +284,7 @@
     <button class="btn" id="bulkClose">닫기</button><button class="btn primary" id="bulkGo" disabled>대기열에 넣기</button></div>
 </div></div>
 <div class="modal" id="abModal"><div class="dlg bulk ab">
-  <div class="dh"><svg class="i ttl"><use href="#i-spark"/></svg><h3>AI로 그리기</h3><span class="hint" id="abSum"></span><div class="sp"></div><button class="btn icon ghost" id="abX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dh"><svg class="i ttl"><use href="#i-spark"/></svg><h3>AI로 그리기</h3><button class="btn icon ghost tourq" data-tour="ab" title="이 화면 설명 다시 보기">?</button><span class="hint" id="abSum"></span><div class="sp"></div><button class="btn icon ghost" id="abX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="db" id="abSetup">
     <div class="abprev" id="abPrev" hidden></div>
     <div class="absteps" id="abSteps"><button data-s="1"><b>1</b>그리기 도구</button><i>›</i><button data-s="2"><b>2</b>결과물 · 그릴 사람</button><i>›</i><button data-s="3"><b>3</b>프롬프트 · 그릴 사람</button></div>

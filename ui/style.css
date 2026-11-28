@@ -1242,3 +1242,17 @@ details.info .form { margin-top: 4px; }
 .eq.q3 { background: #14303a; color: #8fd8f0; }
 .eq.qno { background: #2a2030; color: #e0a3b8; }
 #mReport { z-index: 70; }
+/* 화면 설명 */
+#tour { position: fixed; inset: 0; z-index: 9000; display: none; }
+#tour.on { display: block; }
+#tour .tspot { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(3,6,14,.72); outline: 2px solid #7b61ff; transition: all .25s ease; pointer-events: none; }
+#tour .tbub { position: fixed; width: 380px; background: #161c33; border: 1px solid #5a46c9; border-radius: 14px; padding: 16px 18px 14px; box-shadow: 0 18px 50px rgba(0,0,0,.5); color: #dfe5f5; font-size: 13.5px; line-height: 1.65; transition: left .25s ease, top .25s ease; }
+#tour .tbub > b { display: block; font-size: 16px; color: #fff; margin: 2px 0 6px; }
+#tour .tbub b { color: #fff; }
+#tour .tcnt { font-size: 11.5px; color: #a99bff; font-weight: 700; }
+#tour .tbtns { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.tourq { font-weight: 900; font-size: 14px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line2); color: #cfd7ec; }
+.tourq:hover { border-color: var(--accent); color: #fff; }
+.hfix { color: #cfd7ec; gap: 6px; height: 30px; }
+.hfix .i { color: #ffb450; }
+.hfix:hover { color: #fff; }
