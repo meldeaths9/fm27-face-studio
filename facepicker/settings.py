@@ -124,6 +124,8 @@ class Settings:
         self.tours_seen: list = []         # 한 번 본 화면 설명 (첫 화면·AI로 그리기·대량 변경·편집·적용된 얼굴)
         self.pause_on_fm: bool = False     # FM27이 켜져 있으면 내 PC 그림도구는 잠깐 멈춤
         self.drawtool_dir: str = ""        # 내 PC 그림도구 폴더 (비우면 %LOCALAPPDATA%\FMFaceStudio_DrawTool)
+        self.report_ids: list = []        # 내가 보낸 오류 보고 번호 (답장 확인용)
+        self.replies_seen: list = []      # 이미 보여 준 답장
         self.seen_version: str = ""       # '바뀐 점'을 보여 준 마지막 버전
         self.pack_move_from: str = ""     # 안쪽 폴더로 잘못 잡혔던 graphics (우리 폴더 옮길 곳)
         self.beta_updates: bool = False   # 테스트 버전(prerelease)도 받기   # 켤 때 GitHub에서 새 버전 확인

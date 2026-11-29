@@ -1289,6 +1289,7 @@ function applyState(st) {
   else if (st.pack_moved === "failed") toast("내 사진 폴더 이름을 바꾸지 못했어요. FM27을 끄고 프로그램을 다시 켜 주세요.", "err", 8000);
   setTimeout(() => checkUpdate(false), 200);
   setTimeout(() => showNews(false), 900);
+  setTimeout(() => showReplies(false), 3500);
   tourMaybe("main", 1200);
   setTimeout(async () => {             // 지난번에 튕겼으면 한 번 물어보기
     const rp = await call("report_pending");
@@ -1307,11 +1308,28 @@ async function showNews(all) {
   renderNews(r, all);
 }
 function renderNews(r, all) {
+  $("#newsHint").textContent = "설정 → 업데이트에서 다시 볼 수 있어요.";
   $("#newsT").textContent = all ? "최근 바뀐 점" : `${r.version}로 업데이트했어요`;
   $("#newsBody").innerHTML = r.items.map((x) => `<div class="newsv"><h4>${esc(x.version)}${x.title ? " · " + esc(x.title) : ""}${x.test ? '<span class="tag">테스트</span>' : ""}<small>${esc(x.date || "")}</small></h4><pre>${esc((x.notes || "").replace(/\*\*|`/g, ""))}</pre></div>`).join("");
   $("#mNews").classList.add("on");
 }
 $("#btnNews").onclick = () => showNews(true);
+
+/* ------------------------------------------------------------------ 오류 보고 답장 */
+async function showReplies(all) {
+  const r = await call("report_replies", all);
+  if (!r) return;
+  if (!r.items || !r.items.length) {
+    if (all) toast(r.error || (r.sent ? "아직 답장이 없어요." : "보낸 오류 보고가 없어요."), r.error ? "err" : "ok", 2500);
+    return;
+  }
+  if (!all && $(".modal.on")) { setTimeout(() => showReplies(false), 5000); return; }
+  $("#newsT").textContent = all ? "개발자 답장" : "개발자 답장이 왔어요";
+  $("#newsHint").textContent = "설정 → 문제 해결 → '답장 보기'에서 다시 볼 수 있어요.";
+  $("#newsBody").innerHTML = r.items.map((x) => `<div class="newsv"><h4>보고 번호 ${esc(x.rid)}<small>${esc(x.date || "")}</small></h4><pre>${esc(x.text)}</pre></div>`).join("");
+  $("#mNews").classList.add("on");
+}
+$("#btnReplies").onclick = () => showReplies(true);
 
 /* ------------------------------------------------------------------ 자동 업데이트 */
 let UPD = null;
@@ -1463,7 +1481,7 @@ $("#repGo").onclick = async () => {
   const b = $("#repGo"); b.disabled = true; b.textContent = "보내는 중…";
   const r = await call("send_report", $("#repNote").value);
   b.disabled = false; b.textContent = "보내기";
-  if (r && r.ok) { closeReport(); toast("보냈어요. 고마워요! 확인해 볼게요.", "ok", 3500); }
+  if (r && r.ok) { closeReport(); toast(`보냈어요. 고마워요! (보고 번호 ${r.rid})\n개발자가 답장하면 앱을 켤 때 알려 드려요.`, "ok", 6000); }
   else toast((r && r.error) || "보내지 못했어요.", "err", 5000);
 };
 $("#repFile").onclick = async () => {
@@ -2044,6 +2062,8 @@ $("#abGo").onclick = async () => {
   const left = prev ? prev.counts.done : 0;
   if (left && !await confirmBox("새로 그리기", `지난번 그림 ${left}장이 지워져요. 대기열에 넣을 게 있으면 먼저 '보러 가기'에서 넣어 주세요.\n\n지우고 새로 그릴까요?`, "지우고 시작", true)) return;
   if (pr.kind === "paid" && !await confirmBox("요금 확인", `${list.length}명을 그려요. 예상 요금은 약 ${won(pr.won * list.length)}원이에요.\n\n요금은 API 키에 연결한 결제에서 빠져나가요. 시작할까요?`, "시작")) return;
+  if (!await abTplCheck()) return;
+  AB.freeWarned = false;
   const r = await call("batch_start", list, AB.task, { site: $("#abWebSite").value, local_model: AB.localModel || "std", engine: abEngId(), kit_kind: AB.kitKind, use_kit: $("#abKit").checked, ref: $("#abRef").checked, extra: "", action: $("#abAction").value, banner: "none", deco: {}, kit_num: AB.kitNum, kit_num_kind: AB.kitNumKind, kit_file: AB.kitFile || "" });
   if (!r) return;
   if (r.error === "need_key") { toast("연결 정보가 없어요. 설정에서 넣어 주세요.", "err"); $("#abModal").classList.remove("on"); openSettings(r.engine); return; }
@@ -2059,6 +2079,29 @@ function renderABWebSet() {
   ws.value = [...ws.options].some((o) => o.value === cur) ? cur : "web_gemini";
 }
 $("#abWebSite").onchange = () => { S.settings.web_site = $("#abWebSite").value; };
+
+/* 프롬프트에 '누구인지' 칸이 없으면 (덧붙이는 칸인 줄 알고 통째로 바꾼 경우) 물어본다 */
+const TPL_NEED = { api_face: "subject", api_gunzo: "subject", api_kit: "kit_text", local_face: "person", local_gunzo: "person", local_kit: "outfit" };
+async function abTplCheck() {
+  const key = abTplKey(), need = TPL_NEED[key];
+  if (!need) return true;
+  const ta = $("#abWebTpl");
+  let text, def;
+  if (AB.tplKey === key && ta.dataset.loaded) { text = ta.value; def = AB.tplDefault || ""; }
+  else { const r = await call("prompt_tpl", key); if (!r || r.error) return true; text = r.text; def = r.default; }
+  if (!text.trim() || text.includes("{" + need + "}")) return true;
+  const ok = await confirmBox("프롬프트를 확인해 주세요",
+    `지금 프롬프트에는 {${need}} 칸이 없어서, AI가 누구를 어떻게 그릴지 몰라요.\n\n지금 프롬프트:\n"${text.trim().slice(0, 200)}"\n\n원래 프롬프트 뒤에 이 말을 덧붙여서 그릴까요?`,
+    "원래 프롬프트에 덧붙이기", false, "그대로 그리기");
+  if (!ok) return true;
+  const merged = def.trim() + " " + text.trim();
+  clearTimeout(tplTimer);
+  await call("prompt_tpl_set", key, merged);
+  if (key === "api_face") S.settings.prompt_template = merged;
+  if (AB.tplKey === key) ta.value = merged;
+  toast("원래 프롬프트에 덧붙였어요. ③ 프롬프트에서 고칠 수 있어요.", "ok", 4000);
+  return true;
+}
 
 /* ---------------- 기본 프롬프트 (도구 + 결과물마다 따로) */
 const TPL_TASK = { face: "증명사진", kit: "유니폼만", gunzo: "건조" };
@@ -2217,6 +2260,16 @@ async function pollAB() {
   const st = await call("batch_status");
   if (st) renderABRun(st);
   if (st && !st.running) stopABPoll();
+  if (st && !AB.freeWarned && st.items.some((i) => i.status === "fail" && (i.err || "").includes("무료 키로는"))) {
+    AB.freeWarned = true;
+    await call("batch_stop");
+    if (await confirmBox("무료 키로는 그릴 수 없어요",
+      "구글이 무료 API 키로는 이미지 그리기를 막아 두었어요 (한도 0).\n\n· 무료로 그리려면: 그리기 도구에서 '웹사이트(제미나이)'를 골라 주세요.\n· API로 그리려면: 구글 AI Studio에서 결제를 등록해 주세요.",
+      "그리기 도구 다시 고르기", false, "닫기")) {
+      $("#abNew").click();
+      setTimeout(() => setABStep(1), 300);
+    }
+  }
 }
 async function renderABRun(st) {
   AB.items = st.items; AB.running = st.running; AB.web = !!st.meta.web;

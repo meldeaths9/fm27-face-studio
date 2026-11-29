@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.8"
+VERSION = "2.0.9"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -890,7 +890,7 @@ class Api:
     REPORT_HOOK = ("https://discord.com/api/webhooks/1576295510296236253/"
                    "URhxbrc-T6cP75a09HiNHpLonJiMCROdAUgQpeYcQzaJ_XHbaWkvUQkHmvhW-y7uij0R")
 
-    def _report_text(self, prev: bool = False) -> str:
+    def _report_text(self, prev: bool = False, rid: str = "") -> str:
         """개발자에게 보낼 오류 보고 내용. API 키·세이브·사진은 넣지 않는다."""
         import datetime
         import platform
@@ -904,10 +904,10 @@ class Api:
 
         out = []
         now = datetime.datetime.now()
-        out.append(f"FM Face Studio 오류 보고  {now:%Y-%m-%d %H:%M:%S}")
+        out.append(f"FM Face Studio 오류 보고  {now:%Y-%m-%d %H:%M:%S}" + (f"  · 보고 번호 {rid}" if rid else ""))
         out.append(f"버전 {VERSION} · {platform.platform()} · Python {platform.python_version()}")
         c = self._cfg
-        safe = {k: v for k, v in c.__dict__.items() if k not in ("ai_cfg", "club_hints", "pinned", "prompt_tpls")}
+        safe = {k: v for k, v in c.__dict__.items() if not k.startswith("_") and k not in ("ai_cfg", "club_hints", "pinned", "prompt_tpls", "report_ids", "replies_seen")}
         safe["ai_cfg"] = {pid: {"model": (v or {}).get("model", ""), "has_key": bool((v or {}).get("key"))}
                           for pid, v in (c.ai_cfg or {}).items()}
         out.append("\n== 설정 (API 키 제외) ==\n" + json.dumps(safe, ensure_ascii=False, indent=1, default=str))
@@ -967,11 +967,12 @@ class Api:
         if now - getattr(self, "_report_at", 0) < 60:
             return {"error": "방금 보냈어요. 1분 뒤에 다시 보낼 수 있어요."}
         crash = (app_data_dir() / "last_crash.flag").exists()
-        text = self._report_text()
+        rid = self._new_rid()
+        text = self._report_text(rid=rid)
         if len(text) > 6_000_000:
             text = text[-6_000_000:]
         note = str(note or "").strip()[:900]
-        head = f"**오류 보고** · v{VERSION}" + (" · ⚠ 지난번에 제대로 안 꺼짐" if crash else "")
+        head = f"**오류 보고 {rid}** · v{VERSION}" + (" · ⚠ 지난번에 제대로 안 꺼짐" if crash else "")
         content = head + ("\n> " + note.replace("\n", "\n> ") if note else "")
         b = "----fmfs" + _uuid.uuid4().hex
         body = []
@@ -993,8 +994,52 @@ class Api:
             return {"error": "보내지 못했어요. 인터넷 연결을 확인해 주세요. (" + str(e)[:120] + ")"}
         self._report_at = now
         (app_data_dir() / "last_crash.flag").unlink(missing_ok=True)
-        log.info("오류 보고 보냄 (%d자)", len(text))
-        return {"ok": True}
+        log.info("오류 보고 보냄 %s (%d자)", rid, len(text))
+        self._keep_rid(rid)
+        return {"ok": True, "rid": rid}
+
+    @staticmethod
+    def _new_rid() -> str:
+        import secrets
+        abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"         # 헷갈리는 0·O·1·I 빼고
+        return "R-" + "".join(secrets.choice(abc) for _ in range(5))
+
+    def _keep_rid(self, rid: str) -> None:
+        c = self._cfg
+        ids = [x for x in (getattr(c, "report_ids", None) or []) if x != rid] + [rid]
+        c.report_ids = ids[-30:]
+        c.save()
+
+    REPLIES_URL = "https://raw.githubusercontent.com/meldeaths9/fm27-face-studio/main/replies.json"
+
+    @_safe
+    def report_replies(self, all: bool = False) -> dict:
+        """내가 보낸 오류 보고에 개발자 답장이 왔는지 (저장소의 replies.json). 보내는 정보 없음."""
+        import urllib.request
+        c = self._cfg
+        ids = list(getattr(c, "report_ids", None) or [])
+        if not ids:
+            return {"items": []}
+        try:
+            req = urllib.request.Request(self.REPLIES_URL + f"?t={int(time.time() // 600)}", headers={"User-Agent": f"FMFaceStudio/{VERSION}"})
+            with urllib.request.urlopen(req, timeout=8, context=updater._ctx()) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        except Exception as e:  # noqa: BLE001
+            log.info("답장 확인 실패: %s", e)
+            return {"items": [], "error": "답장을 확인하지 못했어요. 인터넷 연결을 확인해 주세요." if all else ""}
+        seen = set(getattr(c, "replies_seen", None) or [])
+        items = []
+        for rid in reversed(ids):
+            x = (data or {}).get(rid)
+            if not x:
+                continue
+            x = x if isinstance(x, dict) else {"text": str(x)}
+            if all or rid not in seen:
+                items.append({"rid": rid, "text": str(x.get("text", ""))[:3000], "date": str(x.get("date", ""))[:10]})
+        if items and not all:
+            c.replies_seen = sorted(seen | {i["rid"] for i in items})[-60:]
+            c.save()
+        return {"items": items, "sent": len(ids)}
 
     @_safe
     def make_report(self) -> dict:
@@ -1003,7 +1048,9 @@ class Api:
         if not desk.exists():
             desk = app_data_dir()
         f = desk / time.strftime("FMFaceStudio_오류보고_%Y%m%d-%H%M.txt")
-        f.write_text(self._report_text(), encoding="utf-8")
+        rid = self._new_rid()
+        f.write_text(self._report_text(rid=rid), encoding="utf-8")
+        self._keep_rid(rid)
         if sys.platform == "win32":
             providers.reveal(f)
         return {"ok": True, "path": str(f)}
