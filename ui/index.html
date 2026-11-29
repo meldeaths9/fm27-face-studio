@@ -305,7 +305,8 @@
           <div class="seg abseg4" id="abKitKind"><button data-v="home">홈</button><button data-v="away">원정</button><button data-v="third">서드</button><button data-v="none">안 입힘</button></div>
           <div class="abkitgrid"><div class="abkitctl">
           <div class="abkitrow"><input type="checkbox" id="abKit" checked hidden>
-            <button class="btn sm kitother" id="abKitOther">👕 다른 유니폼 고르기</button></div>
+            <button class="btn sm kitother" id="abKitOther">👕 다른 유니폼 고르기</button>
+            <div class="kitmine"><button class="btn sm ghost" id="abKitMine">📁 내 사진 불러오기</button><button class="btn sm ghost" id="abKitPaste">📋 붙여넣기</button></div></div>
           <span class="abkitpick" id="abKitPicked" hidden></span><span class="abkitnow" id="abKitNow"></span></div>
           <div class="abkitth" id="abKitThumbs"></div></div></div>
         <div class="absec gzrow"><span class="lbl3">동작</span><select id="abAction" class="sel">
@@ -366,7 +367,8 @@
   <div class="db"><p class="hint" id="repWhy" hidden></p>
     <span class="lbl3">무슨 일이 있었나요? <small class="hint">(비워도 돼요)</small></span>
     <textarea id="repNote" rows="4" maxlength="900" placeholder="예: AI로 그리기에서 시작을 누르니 멈췄어요" style="width:100%;margin-top:8px;resize:vertical;background:var(--bg2);border:1px solid #262f4a;border-radius:10px;color:var(--text);padding:10px 12px;font:inherit;outline:0"></textarea>
-    <p class="hint" style="margin-top:10px">함께 가는 것: 앱 버전·윈도우 버전, 앱 기록, 그림도구 기록, 게임·플러그인 상태, 설정(API 키 빼고).<br>안 가는 것: API 키, 세이브 파일, 사진, 윈도우 사용자 이름.</p></div>
+    <p class="hint" style="margin-top:10px">함께 가는 것: 앱 버전·윈도우 버전, 앱 기록, 그림도구 기록, 게임·플러그인 상태, 설정(API 키 빼고).<br>안 가는 것: API 키, 세이브 파일, 사진, 윈도우 사용자 이름.</p>
+    <p class="hint" style="margin-top:8px;color:#cfd7ec">보내 주신 문제는 확인해서 고치고, <b>고친 내용(패치노트)은 개발자가 에펨코리아 글 댓글로 알려 드려요.</b></p></div>
   <div class="df"><button class="btn ghost" id="repFile">파일로 저장</button><span class="grow"></span><button class="btn" id="repNo">취소</button><button class="btn primary" id="repGo">보내기</button></div>
 </div></div>
 <div class="modal" id="lookPop"><div class="dlg" style="width:560px">

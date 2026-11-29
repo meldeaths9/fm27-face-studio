@@ -1896,13 +1896,14 @@ function renderABOpts() {
   $("#abRefRow").style.display = AB.task !== "kit" ? "" : "none";
   $$(".gzrow").forEach((r) => r.style.display = AB.task === "gunzo" ? "" : "none");
   $("#abKitNow").textContent = !$("#abKit").checked ? "지금: 유니폼 안 입힘 (구단 이름으로만)"
+    : AB.kitFile ? "지금: 내 유니폼 사진 (모두 같은 유니폼)"
     : AB.kitNum ? `지금: ${AB.kitNumName} ${KIND_KO[AB.kitNumKind] || ""} (모두 같은 유니폼)` : `지금: 각자 구단 ${KIND_KO[AB.kitKind] || "홈"} 유니폼`;
   const kp = $("#abKitPicked");
-  kp.hidden = !AB.kitNum;
-  if (AB.kitNum) kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`;
-  const kr = $("#abKitReset"); if (kr) kr.onclick = () => { AB.kitNum = ""; renderABOpts(); };
+  kp.hidden = !AB.kitNum && !AB.kitFile;
+  if (AB.kitNum || AB.kitFile) kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`;
+  const kr = $("#abKitReset"); if (kr) kr.onclick = () => { AB.kitNum = ""; AB.kitFile = ""; AB.kitFileImg = ""; renderABOpts(); };
   renderABKitThumbs();
-  $("#abKitKind").style.display = AB.kitNum ? "none" : "";
+  $("#abKitKind").style.display = AB.kitNum || AB.kitFile ? "none" : "";
   renderABCost();
 }
 function abTargets() {
@@ -1955,6 +1956,7 @@ function renderABKitThumbs() {
   kitThT = setTimeout(async () => {
     const el = $("#abKitThumbs"); if (!el) return;
     if (!$("#abKit").checked) { el.innerHTML = `<i class="kno">안 입힘</i>`; el.className = "abkitth n1"; return; }
+    if (AB.kitFile) { el.className = "abkitth n1"; el.innerHTML = AB.kitFileImg ? `<img src="${AB.kitFileImg}" title="내 유니폼 사진">` : `<i class="kno">?</i>`; return; }
     if (AB.kitNum) { el.className = "abkitth n1"; el.innerHTML = AB.kitNumImg ? `<img src="${AB.kitNumImg}" title="${esc(AB.kitNumName)}">` : `<i class="kno">?</i>`; return; }
     const seen = new Map();
     for (const p of abTargets()) if (p.cuid && !seen.has(String(p.cuid))) seen.set(String(p.cuid), p.club || "");
@@ -1984,6 +1986,7 @@ $$("#abKitKind button").forEach((b) => b.onclick = () => {
 $("#abKitOther").onclick = () => {
   KIT_PICK_CB = (x, kind) => {
     AB.kitNum = x.num; AB.kitNumKind = kind; AB.kitNumImg = x.kits[kind]; AB.kitNumName = x.name || `유니폼 ${x.num}번`;
+    AB.kitFile = ""; AB.kitFileImg = "";
     $("#abKit").checked = true; renderABOpts();
   };
   $("#kitQ").value = ""; $("#kitModal").classList.add("on"); renderKitGrid(); setTimeout(() => $("#kitQ").focus(), 50);
@@ -2015,7 +2018,7 @@ $("#abGo").onclick = async () => {
   const left = prev ? prev.counts.done : 0;
   if (left && !await confirmBox("새로 그리기", `지난번 그림 ${left}장이 지워져요. 대기열에 넣을 게 있으면 먼저 '보러 가기'에서 넣어 주세요.\n\n지우고 새로 그릴까요?`, "지우고 시작", true)) return;
   if (pr.kind === "paid" && !await confirmBox("요금 확인", `${list.length}명을 그려요. 예상 요금은 약 ${won(pr.won * list.length)}원이에요.\n\n요금은 API 키에 연결한 결제에서 빠져나가요. 시작할까요?`, "시작")) return;
-  const r = await call("batch_start", list, AB.task, { site: $("#abWebSite").value, local_model: AB.localModel || "std", engine: abEngId(), kit_kind: AB.kitKind, use_kit: $("#abKit").checked, ref: $("#abRef").checked, extra: "", action: $("#abAction").value, banner: "none", deco: {}, kit_num: AB.kitNum, kit_num_kind: AB.kitNumKind });
+  const r = await call("batch_start", list, AB.task, { site: $("#abWebSite").value, local_model: AB.localModel || "std", engine: abEngId(), kit_kind: AB.kitKind, use_kit: $("#abKit").checked, ref: $("#abRef").checked, extra: "", action: $("#abAction").value, banner: "none", deco: {}, kit_num: AB.kitNum, kit_num_kind: AB.kitNumKind, kit_file: AB.kitFile || "" });
   if (!r) return;
   if (r.error === "need_key") { toast("연결 정보가 없어요. 설정에서 넣어 주세요.", "err"); $("#abModal").classList.remove("on"); openSettings(r.engine); return; }
   if (r.skipped) toast(`지금 사진이 없는 ${r.skipped}명은 빼고 그려요.`, "info", 3500);
@@ -2527,3 +2530,29 @@ document.addEventListener("click", (e) => {
   const n = b.dataset.tour === "ab" ? (AB.step === 3 ? "ab3" : AB.step === 2 ? "ab2" : "ab") : b.dataset.tour;
   startTour(n);
 }, true);
+
+
+/* ---------------- 내 컴퓨터의 유니폼 사진 (불러오기·붙여넣기·끌어다 놓기) */
+function setKitMine(r) {
+  if (!r) return;
+  if (r.error) { toast(r.error, "err", 3500); return; }
+  AB.kitFile = r.path; AB.kitFileImg = r.thumb; AB.kitNum = "";
+  $("#abKit").checked = true; renderABOpts();
+  toast("이 유니폼 사진을 모두에게 입혀요", "ok", 2000);
+}
+$("#abKitMine").onclick = async () => setKitMine(await call("kit_mine_pick"));
+$("#abKitPaste").onclick = async () => setKitMine(await call("kit_mine_paste"));
+(() => {
+  const box = $("#abKitThumbs"); if (!box) return;
+  box.title = "유니폼 사진을 여기에 끌어다 놓아도 돼요";
+  box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("drop"); });
+  box.addEventListener("dragleave", () => box.classList.remove("drop"));
+  box.addEventListener("drop", (e) => {
+    e.preventDefault(); e.stopPropagation(); box.classList.remove("drop");
+    const f = [...(e.dataTransfer.files || [])].find((x) => /^image\//.test(x.type));
+    if (!f) { toast("사진 파일만 넣을 수 있어요", "err"); return; }
+    const rd = new FileReader();
+    rd.onload = async () => setKitMine(await call("kit_mine_data", rd.result));
+    rd.readAsDataURL(f);
+  });
+})();

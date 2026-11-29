@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.3"
+VERSION = "2.0.4"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -1601,9 +1601,44 @@ class Api:
         return {**pr, "won": round(pr["usd"] * WON_PER_USD), "model": cfg.get("model") or providers.DEFAULT_MODELS.get(engine, ""),
                 "ready": providers.status(engine, cfg) in ("키 있음", "설치됨")}
 
+    # ---------------------------------------------------------------- 내 유니폼 사진
+    def _kit_mine_save(self, im) -> dict:
+        d = app_data_dir() / "my_kits"
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / time.strftime("kit_%Y%m%d-%H%M%S.png")
+        im.convert("RGBA").save(f)
+        return {"path": str(f), "thumb": _thumb_url(f, 260)}
+
+    @_safe
+    def kit_mine_pick(self) -> dict | None:
+        if not self._window:
+            return {"error": "창이 준비되지 않았어요."}
+        import webview
+        r = self._window.create_file_dialog(webview.FileDialog.OPEN,
+                                            file_types=("사진 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)", "모든 파일 (*.*)"))
+        if not r:
+            return None
+        return self._kit_mine_save(imaging.load_image(r[0]))
+
+    @_safe
+    def kit_mine_paste(self) -> dict:
+        from PIL import ImageGrab
+        data = ImageGrab.grabclipboard()
+        if isinstance(data, Image.Image):
+            return self._kit_mine_save(data)
+        if isinstance(data, list) and data:
+            return self._kit_mine_save(imaging.load_image(data[0]))
+        return {"error": "클립보드에 사진이 없어요. 유니폼 사진을 복사한 뒤 눌러 주세요."}
+
+    @_safe
+    def kit_mine_data(self, data: str) -> dict:
+        return self._kit_mine_save(_from_data_url(data))
+
     def _batch_kit(self, person: dict, kind: str, meta: dict | None = None):
         meta = meta or {}
-        if meta.get("kit_num"):                  # 다른 유니폼 하나를 모두에게
+        if meta.get("kit_file") and Path(meta["kit_file"]).exists():   # 내 컴퓨터의 유니폼 사진을 모두에게
+            pth = meta["kit_file"]
+        elif meta.get("kit_num"):                  # 다른 유니폼 하나를 모두에게
             kits = gamesetup.kit_files(str(meta["kit_num"]))
             pth = kits.get(meta.get("kit_num_kind") or "home") or next(iter(kits.values()), None)
         else:
@@ -1732,6 +1767,7 @@ class Api:
                 "action": str(opts.get("action") or "auto"), "banner": str(opts.get("banner") or "none"),
                 "deco": dict(opts.get("deco") or {}), "kit_num": str(opts.get("kit_num") or ""),
                 "kit_num_kind": str(opts.get("kit_num_kind") or "home"),
+                "kit_file": str(opts.get("kit_file") or ""),
                 "started": time.time()}
         pr = self.batch_price(engine)
         meta["won"] = pr.get("won", 0) if isinstance(pr, dict) and pr.get("kind") == "paid" else 0
@@ -1757,6 +1793,7 @@ class Api:
                 "expression": opts.get("expression", ""), "extra": str(opts.get("extra") or "").strip()[:500],
                 "action": str(opts.get("action") or "auto"), "banner": "none", "deco": {},
                 "kit_num": str(opts.get("kit_num") or ""), "kit_num_kind": str(opts.get("kit_num_kind") or "home"),
+                "kit_file": str(opts.get("kit_file") or ""),
                 "started": time.time(), "won": 0}
         b.reset(people, meta)
         return {"ok": True, "count": len(people), "skipped": skipped, "web": True}
