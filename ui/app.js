@@ -1284,8 +1284,11 @@ function applyState(st) {
   refreshMax();
   setInterval(pollStatus, 3000);
   if (st.pack_moved === "moved") toast("내 사진 폴더 이름을 zzz_FMFaceStudio로 바꿨어요.\n이제 다른 페이스팩보다 내 사진이 먼저 보여요. (게임을 켜 놨다면 한 번 껐다 켜 주세요)", "ok", 8000);
+  else if (st.pack_moved === "moved_in") toast("graphics 폴더가 페이스팩 폴더 하나로 잡혀 있어서 graphics 폴더로 바로잡았어요.\n이제 다른 페이스팩도 다 보여요. (게임을 켜 놨다면 한 번 껐다 켜 주세요)", "ok", 9000);
+  else if (st.pack_moved === "failed_in") toast("graphics 폴더를 바로잡았는데, 내 사진 폴더를 옮기지 못했어요. FM27을 끄고 프로그램을 다시 켜 주세요.", "err", 9000);
   else if (st.pack_moved === "failed") toast("내 사진 폴더 이름을 바꾸지 못했어요. FM27을 끄고 프로그램을 다시 켜 주세요.", "err", 8000);
   setTimeout(() => checkUpdate(false), 200);
+  setTimeout(() => showNews(false), 900);
   tourMaybe("main", 1200);
   setTimeout(async () => {             // 지난번에 튕겼으면 한 번 물어보기
     const rp = await call("report_pending");
@@ -1294,6 +1297,21 @@ function applyState(st) {
     else call("report_dismiss");
   }, 2500);
 })();
+
+/* ------------------------------------------------------------------ 바뀐 점 */
+async function showNews(all) {
+  const r = await call("whats_new", all);
+  if (!r) return;
+  if (!r.show) { if (all) toast(r.error || "보여 줄 바뀐 점이 없어요.", r.error ? "err" : "ok", 2500); return; }
+  if (!all && $(".modal.on")) { setTimeout(() => renderNews(r, all), 4000); return; }
+  renderNews(r, all);
+}
+function renderNews(r, all) {
+  $("#newsT").textContent = all ? "최근 바뀐 점" : `${r.version}로 업데이트했어요`;
+  $("#newsBody").innerHTML = r.items.map((x) => `<div class="newsv"><h4>${esc(x.version)}${x.title ? " · " + esc(x.title) : ""}${x.test ? '<span class="tag">테스트</span>' : ""}<small>${esc(x.date || "")}</small></h4><pre>${esc((x.notes || "").replace(/\*\*|`/g, ""))}</pre></div>`).join("");
+  $("#mNews").classList.add("on");
+}
+$("#btnNews").onclick = () => showNews(true);
 
 /* ------------------------------------------------------------------ 자동 업데이트 */
 let UPD = null;

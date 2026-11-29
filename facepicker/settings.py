@@ -19,6 +19,23 @@ def valid_pack_name(name: str) -> bool:
     import re
     return bool(name) and len(name) <= 60 and not re.search(r'[\\/:*?"<>|]', name) and name.strip(". ") == name
 
+def graphics_root(path: str) -> str:
+    """페이스팩 폴더 하나를 graphics로 골랐으면 graphics 폴더까지로 줄인다.
+    예: ...\\Football Manager 27\\graphics\\face\\97.팩 → ...\\Football Manager 27\\graphics"""
+    if not path:
+        return path
+    p = Path(path)
+    parts = p.parts
+    idx = [i for i, x in enumerate(parts) if x.casefold() == "graphics"]
+    if not idx:
+        return path
+    fm = [i for i in idx if i > 0 and parts[i - 1].casefold().startswith("football manager")]
+    i = (fm or idx)[0]
+    if i == len(parts) - 1:
+        return path
+    return str(Path(*parts[: i + 1]))
+
+
 def pack_sort_key(name: str) -> str:
     return str(name).casefold()
 FM_FOLDER_NAME = "Football Manager 27"
@@ -107,6 +124,8 @@ class Settings:
         self.tours_seen: list = []         # 한 번 본 화면 설명 (첫 화면·AI로 그리기·대량 변경·편집·적용된 얼굴)
         self.pause_on_fm: bool = False     # FM27이 켜져 있으면 내 PC 그림도구는 잠깐 멈춤
         self.drawtool_dir: str = ""        # 내 PC 그림도구 폴더 (비우면 %LOCALAPPDATA%\FMFaceStudio_DrawTool)
+        self.seen_version: str = ""       # '바뀐 점'을 보여 준 마지막 버전
+        self.pack_move_from: str = ""     # 안쪽 폴더로 잘못 잡혔던 graphics (우리 폴더 옮길 곳)
         self.beta_updates: bool = False   # 테스트 버전(prerelease)도 받기   # 켤 때 GitHub에서 새 버전 확인
         self.skip_version: str = ""       # '이 버전 건너뛰기'
         self.follow_save: bool = False    # 게임의 '가장 최근 세이브'를 자동으로 따라가기 (기본: 끔)
@@ -138,6 +157,7 @@ class Settings:
             except Exception:
                 continue
         if not isinstance(data, dict):
+            self._fresh = True                   # 처음 설치
             return
         old_version = data.get("settings_version", 1)
         for k, v in data.items():
@@ -158,6 +178,11 @@ class Settings:
             self.bulk_deco = "none"
         if old_version < SETTINGS_VERSION:
             self.settings_version = SETTINGS_VERSION
+        fixed = graphics_root(self.graphics_dir)
+        if fixed != self.graphics_dir:       # 페이스팩 폴더 하나를 골라 둔 경우 → graphics까지로
+            self.pack_move_from = self.graphics_dir
+            self.graphics_dir = fixed
+            self.save()
             self.save()
 
     def save(self) -> None:
@@ -193,6 +218,17 @@ class Settings:
         """예전 폴더(FacePicker)를 맨 뒤로 오는 이름으로 옮긴다. 돌려주는 값: 'moved' / 'failed' / ''."""
         g = Path(self.graphics_dir)
         new = g / self.pack_name
+        was = str(getattr(self, "pack_move_from", "") or "")
+        if was:                              # 안쪽 폴더에 만들어 둔 우리 폴더를 graphics 바로 아래로
+            old = Path(was) / self.pack_name
+            if old.is_dir() and (old / "config.xml").exists() and not new.exists():
+                try:
+                    old.rename(new)
+                except OSError:
+                    return "failed_in"       # 게임이 잡고 있음 → 다음에 켤 때 다시
+            self.pack_move_from = ""
+            self.save()
+            return "moved_in" if new.exists() and not old.exists() else ""
         for o in OLD_PACK_FOLDER_NAMES:
             old = g / o
             if old.is_dir() and (old / "config.xml").exists() and not new.exists():

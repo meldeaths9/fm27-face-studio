@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.7"
+VERSION = "2.0.8"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -310,6 +310,28 @@ class Api:
                 "current": local, "notes": rel.get("notes", "")[:1500], "url": rel.get("page", "")}
 
     @_safe
+    def whats_new(self, all: bool = False) -> dict:
+        """업데이트하고 처음 켰을 때 그 사이 바뀐 점. all=True면 최근 것들 (설정에서 보기)."""
+        c = self._cfg
+        if not all:
+            seen = str(getattr(c, "seen_version", "") or "")
+            if seen == VERSION:
+                return {"show": False}
+            if getattr(c, "_fresh", False):      # 새로 설치한 사람에겐 안 띄움
+                c.seen_version = VERSION; c.save()
+                return {"show": False}
+        beta = bool(getattr(c, "beta_updates", False))
+        items = updater.history("" if all else str(getattr(c, "seen_version", "") or ""), VERSION, beta=True if all else beta,
+                                limit=10 if all else 8)
+        if items is None:
+            return {"show": False, "error": "바뀐 점을 못 받았어요. 인터넷 연결을 확인해 주세요." if all else ""}
+        if not all:
+            if not getattr(c, "seen_version", ""):    # 2.0.8 전부터 쓰던 사람: 이번 버전 것만
+                items = items[:1]
+            c.seen_version = VERSION; c.save()
+        return {"show": bool(items), "version": VERSION, "items": items}
+
+    @_safe
     def do_update(self) -> dict:
         rel = getattr(self, "_update", None)
         if not rel or not rel.get("setup"):
@@ -375,7 +397,8 @@ class Api:
     def save_settings(self, s: dict) -> dict:
         c = self._cfg
         if "graphics_dir" in s:
-            c.graphics_dir = str(s["graphics_dir"]).strip() or c.graphics_dir
+            from .settings import graphics_root
+            c.graphics_dir = graphics_root(str(s["graphics_dir"]).strip()) or c.graphics_dir
         if "output_size" in s:
             try:
                 c.output_size = max(128, min(1024, int(s["output_size"])))

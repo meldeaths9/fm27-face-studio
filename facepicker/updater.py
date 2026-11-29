@@ -75,6 +75,37 @@ def latest(timeout: float = 6, beta: bool = False) -> dict | None:
             "notes": (data.get("body", "") or "").split("\n---")[0].split("테스트 버전이에요.")[0].replace("### ", "").strip(), "page": data.get("html_url", "")}
 
 
+def _clean(body: str) -> str:
+    t = (body or "").split("\n---")[0].split("테스트 버전이에요.")[0].replace("### 바뀐 점", "").replace("### ", "")
+    lines = [ln for ln in t.strip().splitlines()]
+    if lines and re.match(r"^\d+\.\d+\.\d+", lines[0].strip()):     # 첫 줄 '2.0.8 - 제목'은 제목으로 따로
+        lines = lines[1:]
+    return "\n".join(lines).strip()
+
+
+def history(since: str, upto: str, beta: bool = False, limit: int = 8, timeout: float = 6) -> list[dict] | None:
+    """since < 버전 <= upto 인 릴리스의 바뀐 점 (최신 먼저). since가 비면 최근 limit개."""
+    try:
+        rels = [x for x in _get(API.rsplit("/", 1)[0] + "?per_page=40", timeout) if not x.get("draft")]
+    except Exception as e:  # noqa: BLE001
+        log.info("패치노트 받기 실패: %s", e)
+        return None
+    lo, hi, out, seen = _ver(since) if since else (0, 0, 0), _ver(upto), [], set()
+    rels.sort(key=lambda x: (_full(str(x.get("tag_name", ""))), x.get("created_at", "")), reverse=True)
+    for x in rels:
+        v = _ver(str(x.get("tag_name", "")).lstrip("vV"))
+        if v in seen or v > hi or v <= lo or (x.get("prerelease") and not beta):
+            continue
+        seen.add(v)
+        first = (x.get("body", "") or "").replace("### 바뀐 점", "").strip().splitlines()
+        title = first[0].split(" - ", 1)[1].strip() if first and " - " in first[0] else ""
+        out.append({"version": ".".join(map(str, v)), "title": title, "test": bool(x.get("prerelease")),
+                    "date": str(x.get("published_at", ""))[:10], "notes": _clean(x.get("body", ""))})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def download(url: str, size: int, progress=None) -> Path:
     if not url.startswith(f"https://github.com/{REPO}/releases/download/"):
         raise ValueError("이상한 업데이트 주소예요.")

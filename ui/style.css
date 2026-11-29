@@ -1212,3 +1212,11 @@ details.info .form { margin-top: 4px; }
 .clgroup .sel { width: 180px; }
 .tdreg { color: #a99bff; font-weight: 700; border-top: 1px solid var(--line); }
 .clubpill { white-space: nowrap; font-size: 13px !important; }
+
+/* 바뀐 점 */
+.newsv { padding: 12px 0; border-top: 1px solid var(--line2); }
+.newsv:first-child { border-top: 0; padding-top: 4px; }
+.newsv h4 { margin: 0 0 6px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+.newsv h4 small { color: var(--dim, #8a93ad); font-weight: 400; font-size: 12px; }
+.newsv h4 .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #3a2f12; color: #f4c95d; }
+.newsv pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.6; color: #cfd7ec; }
