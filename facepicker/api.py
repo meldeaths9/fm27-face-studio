@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.2"
+VERSION = "2.0.3"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -1492,7 +1492,11 @@ class Api:
             d["pinned"] = p["uid"] in pin_ids
             clean = str(p["uid"]).removeprefix("r-")
             edit = self._look_edits().get(clean)
-            d["look"] = appearance.short(self._look(clean, p), edit)
+            try:
+                d["look"] = appearance.short(self._look(clean, p), edit)
+            except Exception as e:  # noqa: BLE001  (외모 한 줄 때문에 목록 전체가 안 뜨면 안 된다)
+                log.warning("외모 줄 만들기 실패 %s: %s", clean, e)
+                d["look"] = ""
             d["look_ed"] = bool(edit)
             d["kits"] = bool(gamesetup.kit_images(str(p.get("cuid", "")), self._cfg.kit_aliases)) if p.get("cuid") else False
             out.append(d)

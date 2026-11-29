@@ -1743,7 +1743,10 @@ async function showABSetup() {
   const n = $("#qName").value.trim(), t = $("#qTeam").value.trim();
   const club = S.teamClub && S.teamClub.name === t ? S.teamClub.cuid : "";
   const r = await call("batch_people", n, t, S.kind, S.filter, S.kind === "player" ? S.squad : "", club, AB.preselect || []);
-  if (!r) return;
+  if (!r || !r.items) {
+    $("#abPeople").innerHTML = `<div class="empty" style="grid-column:1/-1;padding:30px">목록을 못 불러왔어요. ${esc((r && r.error) || "")}<br>위쪽 ⚠ 문제 해결로 보내 주시면 고칠게요.</div>`;
+    AB.people = []; return;
+  }
   AB.people = r.items;
   AB.sel = new Set(AB.preselect || []);     // 첫 화면에서 고른 사람만 (없으면 아무도 안 고른 채로)
   AB.total = r.total; AB.max = r.max;

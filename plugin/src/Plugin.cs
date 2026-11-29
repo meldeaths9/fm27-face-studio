@@ -20,7 +20,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Id = "kr.fm27facestudio.plugin";
     public const string Name = "FM Face Studio";
-    public const string Version = "0.8.3";
+    public const string Version = "0.8.4";
 
     internal static ManualLogSource L = null!;
     internal static Harmony H = null!;
@@ -950,7 +950,10 @@ internal static class Kits
             Done.Add(ptr);
             var key = club + "_" + kind;
             var file = Path.Combine(KitDir, key + ".raw");
-            if (Saved.TryGetValue(key, out var old) && old == name && (File.Exists(file) || File.Exists(Path.Combine(KitDir, key + ".png")))) return;
+            // 유니폼 팩 그림은 이름으로 같은지 안다. 이름 없는 공식·생성 구단 유니폼은 게임에서 디자인을 바꿔도
+            // 이름이 같아서, 이번 실행에서 처음 보는 그림이면 늘 새로 저장한다 (바뀐 유니폼이 앱에 안 들어오던 문제)
+            bool packKit = name.EndsWith(" home") || name.EndsWith(" away") || name.EndsWith(" third");
+            if (packKit && Saved.TryGetValue(key, out var old) && old == name && (File.Exists(file) || File.Exists(Path.Combine(KitDir, key + ".png")))) return;
             Collect.SaveRaw(__0, file);
             Saved[key] = name;
             Bridge.WriteJson(Path.Combine(KitDir, "index.json"), Saved);

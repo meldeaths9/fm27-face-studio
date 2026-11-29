@@ -179,7 +179,8 @@ def gen_codex(cfg: dict, prompt: str, photo) -> Image.Image:
         raise ProviderError("Codex CLI를 찾지 못했어요. 'npm i -g @openai/codex' 설치 후 'codex login'으로 로그인해 주세요.")
     work = Path(tempfile.mkdtemp(prefix="fs_codex_"))
     # "-": 프롬프트는 표준 입력으로 (한글·줄바꿈·따옴표가 codex.cmd 인자로 넘어가면 깨진다). 사진(-i)보다 앞에 둔다
-    args = [exe, "exec", "--skip-git-repo-check", "--full-auto", "-C", str(work), "-"]
+    # --full-auto 는 새 Codex 에서 없어졌다 → 같은 뜻인 --sandbox workspace-write 를 쓴다
+    args = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-C", str(work), "-"]
     for i, ph in enumerate(_photos(photo)):
         ref = work / f"reference{i}.png"
         ref.write_bytes(_png_bytes(ph))
@@ -195,12 +196,46 @@ def gen_codex(cfg: dict, prompt: str, photo) -> Image.Image:
     except OSError as e:
         raise ProviderError(f"Codex CLI를 실행하지 못했어요: {e}") from None
     log.info("codex 종료 코드 %s\n%s", proc.returncode, (proc.stderr or "")[-2000:])
-    pngs = sorted((p for p in work.rglob("*.png") if not p.name.startswith("reference") and p.stat().st_mtime >= start - 1),
-                  key=lambda p: p.stat().st_mtime, reverse=True)
-    if not pngs:
-        tail = (proc.stderr or proc.stdout or "").strip()[-500:]
-        raise ProviderError("Codex가 이미지를 만들지 못했어요.\n" + tail)
-    return Image.open(pngs[0]).convert("RGBA")
+    out = (proc.stderr or "") + (proc.stdout or "")
+    if "unexpected argument '--sandbox'" in out:          # 아주 옛날 Codex
+        args[args.index("--sandbox"):args.index("--sandbox") + 2] = ["--full-auto"]
+        proc = subprocess.run(args, input=task, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=420, cwd=str(work), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = (proc.stderr or "") + (proc.stdout or "")
+
+    def _since(ps):
+        res = []
+        for p in ps:
+            try:
+                if not p.name.startswith("reference") and p.stat().st_mtime >= start - 1:
+                    res.append(p)
+            except OSError:
+                pass
+        return sorted(res, key=lambda p: p.stat().st_mtime, reverse=True)
+
+    # 1) 작업 폴더의 result.png  2) Codex 가 그림을 처음 저장한 곳 (~/.codex/generated_images/<세션>)
+    #    윈도우 샌드박스가 만든 파일은 권한 때문에 앱이 못 열 때가 있어서 원본을 다시 찾는다
+    cands = _since(work.rglob("*.png"))
+    home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")) / "generated_images"
+    import re as _re
+    m = _re.search(r"session id:\s*([0-9a-fA-F-]{16,})", out)
+    if m and (home / m.group(1)).is_dir():
+        cands += _since((home / m.group(1)).rglob("*.png"))
+    elif home.is_dir():
+        cands += _since(home.rglob("*.png"))[:1]
+    err = None
+    for p in cands:
+        try:
+            im = Image.open(p)
+            im.load()
+            return im.convert("RGBA")
+        except OSError as e:
+            err = e
+            log.warning("codex 그림 열기 실패 %s: %s", p, e)
+    tail = out.strip()[-500:]
+    if err is not None:
+        raise ProviderError(f"Codex가 그린 그림을 열지 못했어요 ({err}).\n" + tail)
+    raise ProviderError("Codex가 이미지를 만들지 못했어요.\n" + tail)
 
 
 def drawtool_root(cfg: dict | None = None):
