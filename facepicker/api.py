@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.4"
+VERSION = "2.0.5"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -143,6 +143,7 @@ class Api:
         if self._cfg.ai_provider not in providers.BY_ID:      # 목록에 없는 AI를 골라 뒀으면 제미나이로
             self._cfg.ai_provider = "web_gemini"
         self._people = People()
+        self._people.club_map = self._club_map()
         self._people.set(savedata.load_cache(self._cfg.last_save) if self._cfg.last_save else None)
         self._lock = threading.Lock()
         self._qlock = threading.RLock()      # 대기열은 한 번에 한 요청만 고친다
@@ -532,6 +533,89 @@ class Api:
     @_safe
     def clubs(self, team: str) -> list[dict]:
         return self._people.clubs(team)
+
+    # ---------------------------------------------------------------- 구단 정하기 (생성 구단)
+    @staticmethod
+    def _club_map() -> dict:
+        try:
+            return json.loads((app_data_dir() / "clubs.json").read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _club_map_save(self, m: dict) -> None:
+        (app_data_dir() / "clubs.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+        n = self._people.apply_clubs(m)
+        self._thumbs.clear()
+        log.info("구단 정하기 적용: %d명", n)
+
+    @_safe
+    def club_groups(self) -> dict:
+        """세이브가 구단을 못 찾은 선수 묶음 + 고를 후보 + 이름 바꾼 구단."""
+        pp = self._people
+        orig = getattr(pp, "_orig", {}) or {}
+        groups: dict = {}
+        known: set = set()
+        for p in pp.items:
+            o = orig.get(p)
+            base = o[1] if o else p.cuid
+            if base is not None:
+                known.add(int(base))
+                continue
+            if p.tid is None or p.get("kind") != "player":
+                continue
+            g = groups.setdefault(p.tid, {"tid": p.tid, "count": 0, "names": []})
+            g["count"] += 1
+            if len(g["names"]) < 4:
+                g["names"].append(p.get("name", ""))
+        m = pp.club_map
+        out = []
+        for g in sorted(groups.values(), key=lambda g: -g["count"]):
+            if g["count"] < 3:
+                continue                     # 몇 명뿐인 묶음은 자유계약 등일 수 있어서 뺀다
+            g["set"] = m.get(f"t:{g['tid']}")
+            out.append(g)
+        cands = []
+        for c in pp.my_clubs:                # 내가 맡은 구단 (세이브가 이름·UID는 따로 알려 준다)
+            u = c.get("uid")
+            if u is None:
+                continue
+            kits = gamesetup.kit_files(str(u))
+            cands.append({"uid": str(u), "name": c.get("name") or "", "why": "내가 맡은 구단",
+                          "kit": _thumb_url(Path(kits.get("home") or next(iter(kits.values()))), 96) if kits else ""})
+        seen = {c["uid"] for c in cands}
+        for num in gamesetup.kit_nums():     # 유니폼은 모였는데 주인 구단을 모르는 번호
+            if num in seen or int(num) in known or gamesetup.kit_owner(num, self._cfg.kit_aliases) != num:
+                continue
+            kits = gamesetup.kit_files(num)
+            if kits:
+                cands.append({"uid": num, "name": "", "why": "주인 모르는 유니폼",
+                              "kit": _thumb_url(Path(kits.get("home") or next(iter(kits.values()))), 96)})
+            if len(cands) >= 12:
+                break
+        renames = [{"key": k, "uid": k[2:], **v} for k, v in m.items() if k.startswith("c:")]
+        return {"groups": out, "cands": cands, "renames": renames}
+
+    @_safe
+    def club_set(self, key: str, name: str, uid: str = "") -> dict:
+        key = str(key)
+        if not (key.startswith("t:") or key.startswith("c:")):
+            return {"error": "모르는 구단이에요."}
+        name, uid = str(name or "").strip()[:60], str(uid or "").strip()
+        if uid and not uid.isdigit():
+            return {"error": "UID는 숫자만 넣어 주세요."}
+        if not name and not uid:
+            return {"error": "구단 이름이나 UID를 넣어 주세요."}
+        m = dict(self._people.club_map)
+        m[key] = {"name": name, "uid": uid}
+        self._club_map_save(m)
+        return {"ok": True}
+
+    @_safe
+    def club_clear(self, key: str) -> dict:
+        m = dict(self._people.club_map)
+        m.pop(str(key), None)
+        self._club_map_save(m)
+        return {"ok": True}
 
     @_safe
     def browse(self, name: str, team: str, kind: str, filt: str = "all", offset: int = 0, limit: int = 50,

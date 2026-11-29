@@ -5,7 +5,7 @@ import sys
 import unicodedata
 
 _FIELDS = ("uid", "name", "club", "age", "kind", "newgen", "job", "mine", "me", "squad", "cuid", "crep", "cnat",
-           "pos", "h", "alt")
+           "pos", "h", "alt", "tid")
 _INTERN = ("club", "kind", "job", "squad", "pos", "alt")
 
 
@@ -117,13 +117,9 @@ class People:
         data.pop("people", None)          # 원본 목록은 바로 버린다
         self.my_clubs = list(data.get("my_clubs", []))
         self.save = data.get("save", "")
-        club_keys: dict = {}
-        def ck(c):
-            k = club_keys.get(c)
-            if k is None:
-                k = club_keys[c] = norm(c)
-            return k
-        self._keys = [(norm(p.get("name")) + " " + str(p.get("uid", "")), ck(p.get("club") or "")) for p in self.items]
+        self._orig = {}
+        self.apply_clubs(getattr(self, "club_map", None) or {}, rekey=False)
+        self._rekey()
         self.version = getattr(self, "version", 0) + 1
         self._by_uid = None
         try:
@@ -132,6 +128,57 @@ class People:
             memlog.mark(f"세이브 인물 {len(self.items)}명 올림")
         except Exception:  # noqa: BLE001
             pass
+
+    def _rekey(self) -> None:
+        club_keys: dict = {}
+        def ck(c):
+            k = club_keys.get(c)
+            if k is None:
+                k = club_keys[c] = norm(c)
+            return k
+        self._keys = [(norm(p.get("name")) + " " + str(p.get("uid", "")), ck(p.get("club") or "")) for p in self.items]
+
+    def apply_clubs(self, club_map: dict, rekey: bool = True) -> int:
+        """사용자가 정한 구단을 덮어쓴다.
+        't:<팀번호>' → 세이브가 구단을 못 찾은 선수 묶음(생성 구단)에 이름·UID 주기
+        'c:<구단UID>' → 이미 있는 구단 이름 바꾸기 (기존 팀을 고쳐 만든 생성 구단)
+        원래 값은 _orig 에 두었다가 다시 적용할 때 먼저 되돌린다."""
+        self.club_map = dict(club_map or {})
+        orig = getattr(self, "_orig", None) or {}
+        for p, (club, cuid, mine) in orig.items():
+            object.__setattr__(p, "club", club)
+            object.__setattr__(p, "cuid", cuid)
+            object.__setattr__(p, "mine", mine)
+        self._orig = {}
+        if not self.club_map:
+            if rekey and orig:
+                self._rekey()
+            return 0
+        mine_uids = {c.get("uid") for c in self.my_clubs}
+        n = 0
+        for p in self.items:
+            tid, cuid = p.tid, p.cuid
+            hit = None
+            if cuid is None and tid is not None:
+                hit = self.club_map.get(f"t:{tid}")
+            elif cuid is not None:
+                hit = self.club_map.get(f"c:{cuid}")
+            if not hit:
+                continue
+            self._orig[p] = (p.club, p.cuid, p.mine)
+            name = str(hit.get("name") or "").strip()
+            if name:
+                object.__setattr__(p, "club", sys.intern(name))
+            u = str(hit.get("uid") or "").strip()
+            if u.isdigit():
+                object.__setattr__(p, "cuid", int(u))
+                if int(u) in mine_uids:
+                    object.__setattr__(p, "mine", True)
+            n += 1
+        if rekey:
+            self._rekey()
+            self.version = getattr(self, "version", 0) + 1
+        return n
 
     def by_uid(self, uid):
         """UID → 사람 (r- 떼고). 처음 찾을 때 한 번 만든다."""

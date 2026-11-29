@@ -1169,3 +1169,27 @@ details.info .form { margin-top: 4px; }
 .tourq:hover { background: #7b61ff; border-color: #a99bff; color: #fff; box-shadow: 0 0 0 4px rgba(123,97,255,.25); }
 .kitmine { display: flex; gap: 6px; flex-wrap: wrap; }
 .abkitth.drop { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(123,97,255,.3); }
+
+/* 구단 정하기 */
+.clubpill { margin-left: 10px; font: inherit; font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line2); background: var(--bg2); color: #cfd7ec; cursor: pointer; }
+.clubpill.warn { border-color: rgba(255,180,80,.7); background: rgba(255,180,80,.12); color: #ffd08a; }
+.clubpill:hover { border-color: var(--accent); color: #fff; }
+.clgroup { border: 1px solid var(--line2); border-radius: 12px; padding: 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.clgroup.done { border-color: rgba(31,209,165,.5); }
+.clhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.clhead b { font-size: 15px; color: #fff; }
+.clhead .btn { margin-left: auto; }
+.clcands { display: flex; flex-wrap: wrap; gap: 8px; }
+.clcand { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg2); color: #dfe5f5; cursor: pointer; font: inherit; text-align: left; }
+.clcand:hover { border-color: var(--accent); }
+.clcand img, .clcand i { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; display: grid; place-items: center; font-style: normal; background: rgba(255,255,255,.05); }
+.clcand span { display: flex; flex-direction: column; }
+.clcand small { font-size: 11px; color: var(--muted); }
+.clform { display: flex; gap: 8px; align-items: center; }
+.clform .field { flex: 1; }
+.clsec { margin-top: 22px; display: flex; flex-direction: column; gap: 8px; }
+.clrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.clrow > span { flex: 1; }
+.clrow .field { width: 200px; }
+.clren > div { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+#mClubs { z-index: 60; }

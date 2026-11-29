@@ -1156,6 +1156,7 @@ async function pollStatus() {
     S.peopleVer = ver; S.indexCount = ic; S.wasReading = readingNow;
     if (sv.loaded && (!S.people.loaded || !first)) { const st = await call("get_state"); if (st) S.people = st.people; }
     if (!first || sv.loaded) { if ($("#viewBrowse").classList.contains("on")) doSearch(true); }
+    if (sv.loaded && !readingNow) checkClubGroups();
   }
   if (popKind) renderPop();
 }
@@ -2556,3 +2557,88 @@ $("#abKitPaste").onclick = async () => setKitMine(await call("kit_mine_paste"));
     rd.readAsDataURL(f);
   });
 })();
+
+
+/* ================================================================== 구단 정하기 (생성 구단)
+   세이브가 구단을 못 찾은 선수 묶음에 이름·UID를 주고, 이미 있는 구단 이름도 바꿀 수 있다 */
+const CL = { data: null };
+async function checkClubGroups() {
+  const r = await call("club_groups");
+  if (!r || r.error) return;
+  CL.data = r;
+  const left = r.groups.filter((g) => !g.set);
+  const b = $("#btnClubs");
+  b.hidden = !r.groups.length;
+  b.classList.toggle("warn", left.length > 0);
+  b.textContent = left.length ? `⚠ 구단 모르는 선수 ${left.reduce((a, g) => a + g.count, 0)}명 · 구단 정하기` : "구단 정하기";
+  if ($("#mClubs").classList.contains("on")) renderClubs();
+}
+function clubCand(c, key) {
+  return `<button class="clcand" data-key="${key}" data-uid="${esc(c.uid)}" data-name="${esc(c.name)}" title="${esc(c.why)}">
+    ${c.kit ? `<img src="${c.kit}">` : `<i>👕</i>`}<span><b>${esc(c.name || "이름 모름")}</b><small>UID ${esc(c.uid)} · ${esc(c.why)}</small></span></button>`;
+}
+function renderClubs() {
+  const r = CL.data || { groups: [], cands: [], renames: [] };
+  let h = `<p class="hint">세이브에서 구단을 못 찾은 선수들이에요. 에디터로 만든 <b>생성 구단</b> 선수들이 보통 여기 모여요.<br>
+    구단을 정하면 팀 검색·내 팀·AI 유니폼·프롬프트에 그 구단으로 들어가요. <b>UID</b>까지 넣으면 게임에서 모은 그 구단 유니폼이 알아서 입혀져요.</p>`;
+  if (!r.groups.length) h += `<div class="empty" style="padding:24px">구단을 모르는 선수 묶음이 없어요.</div>`;
+  for (const g of r.groups) {
+    const key = "t:" + g.tid, s = g.set || {};
+    h += `<div class="clgroup${g.set ? " done" : ""}">
+      <div class="clhead"><b>${g.set ? esc(s.name || ("UID " + s.uid)) : "이름 모르는 구단"}</b><span class="hint">선수 ${g.count}명 · ${esc(g.names.join(", "))}${g.count > g.names.length ? " …" : ""}</span>
+        ${g.set ? `<button class="btn sm ghost" data-clear="${key}">되돌리기</button>` : ""}</div>
+      ${r.cands.length ? `<div class="clcands">${r.cands.map((c) => clubCand(c, key)).join("")}</div>` : ""}
+      <div class="clform"><label class="field"><input data-name-of="${key}" placeholder="구단 이름" value="${esc(s.name || "")}"></label>
+        <label class="field"><input data-uid-of="${key}" placeholder="UID (몰라도 돼요)" value="${esc(s.uid || "")}" inputmode="numeric"></label>
+        <button class="btn sm primary" data-save="${key}">정하기</button></div></div>`;
+  }
+  h += `<div class="clsec"><span class="lbl3">이미 있는 구단 이름 바꾸기</span>
+    <p class="hint">기존 팀을 에디터로 고쳐 만든 구단은 원래 이름으로 나와요. 여기서 이름을 바꿔 주세요.</p>
+    <div class="clform"><label class="field"><input id="clFind" placeholder="지금 보이는 구단 이름 (예: 리버풀)" autocomplete="off"></label></div>
+    <div id="clFound"></div>
+    ${r.renames.length ? `<div class="clren">${r.renames.map((x) => `<div><span>UID ${esc(x.uid)} → <b>${esc(x.name)}</b></span><button class="btn sm ghost" data-clear="${esc(x.key)}">되돌리기</button></div>`).join("")}</div>` : ""}</div>`;
+  $("#clubBody").innerHTML = h;
+  const body = $("#clubBody");
+  $$(".clcand", body).forEach((b) => b.onclick = () => {
+    const k = b.dataset.key;
+    body.querySelector(`[data-uid-of="${k}"]`).value = b.dataset.uid;
+    const nm = body.querySelector(`[data-name-of="${k}"]`);
+    if (b.dataset.name) nm.value = b.dataset.name; else nm.focus();
+  });
+  $$("[data-save]", body).forEach((b) => b.onclick = () => {
+    const k = b.dataset.save;
+    clubSave(k, body.querySelector(`[data-name-of="${k}"]`).value, body.querySelector(`[data-uid-of="${k}"]`).value);
+  });
+  $$("[data-clear]", body).forEach((b) => b.onclick = async () => { await call("club_clear", b.dataset.clear); toast("되돌렸어요", "info", 1500); afterClubChange(); });
+  let ft = 0;
+  $("#clFind").oninput = () => {
+    clearTimeout(ft);
+    ft = setTimeout(async () => {
+      const q = $("#clFind").value.trim();
+      if (!q) { $("#clFound").innerHTML = ""; return; }
+      const l = await call("clubs", q);
+      $("#clFound").innerHTML = (l || []).slice(0, 8).map((c) => `<div class="clrow"><span><b>${esc(c.name)}</b> <small class="hint">UID ${esc(c.cuid)} · 선수 ${c.players}명${c.example ? " · " + esc(c.example) : ""}</small></span>
+        <label class="field"><input data-ren="${esc(c.cuid)}" placeholder="바꿀 이름"></label><button class="btn sm" data-renb="${esc(c.cuid)}">바꾸기</button></div>`).join("") || `<div class="hint">그런 구단이 없어요.</div>`;
+      $$("[data-renb]", $("#clFound")).forEach((b) => b.onclick = () => {
+        const u = b.dataset.renb;
+        clubSave("c:" + u, $("#clFound").querySelector(`[data-ren="${u}"]`).value, "");
+      });
+    }, 250);
+  };
+}
+async function clubSave(key, name, uid) {
+  const r = await call("club_set", key, name, uid);
+  if (!r || r.error) { toast((r && r.error) || "저장하지 못했어요", "err", 3000); return; }
+  toast("구단을 정했어요", "ok", 1600);
+  afterClubChange();
+}
+async function afterClubChange() {
+  await checkClubGroups();
+  renderClubs();
+  const st = await call("get_state"); if (st) S.people = st.people;
+  if ($("#viewBrowse").classList.contains("on")) doSearch(true);
+}
+$("#btnClubs").onclick = async () => { await checkClubGroups(); renderClubs(); $("#mClubs").classList.add("on"); };
+$("#btnClubs2").onclick = () => $("#btnClubs").onclick();
+$("#clubX").onclick = () => $("#mClubs").classList.remove("on");
+$("#clubOk").onclick = () => $("#mClubs").classList.remove("on");

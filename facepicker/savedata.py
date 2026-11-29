@@ -16,7 +16,7 @@ from .pack import looks_like_newgen
 from .settings import app_data_dir, default_fm_user_dir
 
 log = logging.getLogger("savedata")
-CACHE_VERSION = 7
+CACHE_VERSION = 8
 
 JOB_KO = {
     "COACH": "코치", "CHAIRPERSON": "회장", "DIRECTOR": "이사", "MANAGING_DIRECTOR": "대표이사",
@@ -171,6 +171,8 @@ def read_save(path: str | Path) -> dict:
                     "mine": cuid is not None and cuid in my_club_uids, "me": False, "squad": "",
                     "cuid": cuid, "crep": getattr(pl, "club_reputation", None) or 0,
                     "cnat": getattr(pl, "club_nation_id", None), "pos": _pos(pl), "h": getattr(pl, "height_cm", None),
+                    # 구단을 못 찾은 선수(에디터로 만든 생성 구단 등)는 팀 번호를 남겨 묶음으로 보여 준다
+                    "tid": getattr(pl, "team_id", None) if cuid is None else None,
                 })
             _label_squads([p for p in people if p["kind"] == "player"], squad_keys)
             for st in s.staff():
