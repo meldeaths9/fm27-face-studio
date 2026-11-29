@@ -70,7 +70,7 @@
   <!-- ===== 첫 화면: 대상 고르기 ===== -->
   <section class="view on panel" id="viewBrowse">
     <div class="bhead">
-      <div class="bttl"><h1>대상 고르기</h1><div class="bsub"><span id="bStat"></span><span class="uidlbl">UID로 직접 편집</span><a id="btnManual" hidden></a><label class="field uidf"><input id="qUid" placeholder="UID 넣고 Enter" autocomplete="off"></label><button class="clubpill" id="btnClubs" hidden></button></div></div>
+      <div class="bttl"><h1>대상 고르기</h1><div class="bsub"><span id="bStat"></span><span class="uidlbl">UID로 직접 편집</span><a id="btnManual" hidden></a><label class="field uidf"><input id="qUid" placeholder="UID 넣고 Enter" autocomplete="off"></label><button class="clubpill" id="btnClubs">생성 구단 등록 ›</button></div></div>
       <div class="sp"></div>
       <button class="bigbtn bai" id="btnAB"><svg class="i"><use href="#i-wand"/></svg><span><b>AI로 그리기</b><small id="abCnt">지금 목록</small></span></button>
       <button class="bigbtn bblk" id="btnBulk"><svg class="i"><use href="#i-image"/></svg><span><b>대량 변경</b><small>사진 폴더로 한 번에</small></span></button>
@@ -225,7 +225,7 @@
     <div><span class="lbl">내 사진 폴더 이름</span><div class="rowf"><label class="field"><input id="sPack" placeholder="zzz_FMFaceStudio"></label><button class="btn" id="btnPack">이름 바꾸기</button></div>
       <div class="hint" id="packOrder" style="margin-top:6px">FM은 graphics 안 폴더를 이름순으로 읽고, 뒤에 오는 폴더가 이겨요.</div></div>
     <div><span class="lbl">결과 사진 크기 (px)</span><label class="field" style="width:120px"><input id="sSize" type="number" min="128" max="1024" step="32"></label></div>
-    <div><span class="lbl">구단 정하기</span><div class="rowf"><button class="btn" id="btnClubs2">구단 정하기 · 이름 바꾸기</button></div>
+    <div><span class="lbl">생성 구단</span><div class="rowf"><button class="btn" id="btnClubs2">생성 구단 등록 · 구단 이름 바꾸기</button></div>
       <div class="hint" style="margin-top:5px">에디터로 만든 생성 구단이 '무소속'으로 나오거나, 고친 구단이 예전 이름으로 나올 때 써요.</div></div>
 
       </div>
@@ -374,9 +374,9 @@
   <div class="df"><button class="btn ghost" id="repFile">파일로 저장</button><span class="grow"></span><button class="btn" id="repNo">취소</button><button class="btn primary" id="repGo">보내기</button></div>
 </div></div>
 <div class="modal" id="mClubs"><div class="dlg" style="width:760px">
-  <div class="dh"><h3>구단 정하기</h3><div class="sp"></div><button class="btn icon ghost" id="clubX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dh"><h3>생성 구단 등록</h3><div class="sp"></div><button class="btn icon ghost" id="clubX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="db" id="clubBody" style="max-height:66vh;overflow:auto"></div>
-  <div class="df"><span class="hint grow">정한 구단은 기억해 둬요. 세이브를 다시 읽어도 그대로예요.</span><button class="btn primary" id="clubOk">닫기</button></div>
+  <div class="df"><span class="hint grow">등록한 구단은 기억해 둬요. 세이브를 다시 읽어도 그대로예요.</span><button class="btn primary" id="clubOk">닫기</button></div>
 </div></div>
 <div class="modal" id="lookPop"><div class="dlg" style="width:560px">
   <div class="dh"><h3>외모 고치기 · <span id="lookName"></span></h3><div class="sp"></div><button class="btn icon ghost" id="lookX" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>

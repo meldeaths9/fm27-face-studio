@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.5"
+VERSION = "2.0.6"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -320,6 +320,10 @@ class Api:
             path = updater.download(rel["setup"], rel.get("size", 0), prog)
         finally:
             self._progress = {"task": "", "done": 0, "total": 0}
+        try:      # 업데이트로 꺼지는 건 정상 종료 → 다음에 켤 때 "제대로 안 꺼졌어요"를 묻지 않게 표시를 미리 지운다
+            (app_data_dir() / "running.flag").unlink(missing_ok=True)
+        except OSError:
+            pass
         updater.run_installer(path)
         threading.Timer(2.5, lambda: self._window and self._window.destroy()).start()
         return {"ok": True}
@@ -534,24 +538,54 @@ class Api:
     def clubs(self, team: str) -> list[dict]:
         return self._people.clubs(team)
 
-    # ---------------------------------------------------------------- 구단 정하기 (생성 구단)
+    # ---------------------------------------------------------------- 생성 구단 등록
+    # clubs.json = {"reg": [{id, name, uid, kit}], "map": {"t:<팀번호>"|"p:<선수UID>": {"reg": id}, "c:<구단UID>": {"name"}}}
     @staticmethod
-    def _club_map() -> dict:
+    def _clubs_raw() -> dict:
         try:
-            return json.loads((app_data_dir() / "clubs.json").read_text(encoding="utf-8"))
+            d = json.loads((app_data_dir() / "clubs.json").read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
-            return {}
+            d = {}
+        if "map" not in d and "reg" not in d:            # 예전 모양 (바로 키들만)
+            d = {"map": d, "reg": []}
+        d.setdefault("map", {})
+        d.setdefault("reg", [])
+        return d
 
-    def _club_map_save(self, m: dict) -> None:
-        (app_data_dir() / "clubs.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
-        n = self._people.apply_clubs(m)
+    @classmethod
+    def _club_map(cls, d: dict | None = None) -> dict:
+        """People 에 줄 실제 덮어쓰기 표 (등록 구단을 이름·UID로 풀어서)."""
+        d = d or cls._clubs_raw()
+        regs = {r["id"]: r for r in d["reg"]}
+        out = {}
+        for k, v in d["map"].items():
+            if v.get("reg"):
+                r = regs.get(v["reg"])
+                if r:
+                    out[k] = {"name": r.get("name", ""), "uid": r.get("uid", "")}
+            else:
+                out[k] = v
+        return out
+
+    def _clubs_save(self, d: dict) -> None:
+        (app_data_dir() / "clubs.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        n = self._people.apply_clubs(self._club_map(d))
         self._thumbs.clear()
-        log.info("구단 정하기 적용: %d명", n)
+        log.info("생성 구단 적용: %d명", n)
+
+    def _reg_kit_file(self, person: dict) -> str:
+        """이 사람 구단이 내 사진 유니폼으로 등록된 생성 구단이면 그 파일."""
+        cu, club = str(person.get("cuid") or ""), str(person.get("club") or "")
+        for r in self._clubs_raw()["reg"]:
+            if r.get("kit") and ((r.get("uid") and r["uid"] == cu) or (not r.get("uid") and r.get("name") == club)):
+                if Path(r["kit"]).exists():
+                    return r["kit"]
+        return ""
 
     @_safe
-    def club_groups(self) -> dict:
-        """세이브가 구단을 못 찾은 선수 묶음 + 고를 후보 + 이름 바꾼 구단."""
+    def club_info(self) -> dict:
         pp = self._people
+        d = self._clubs_raw()
         orig = getattr(pp, "_orig", {}) or {}
         groups: dict = {}
         known: set = set()
@@ -567,55 +601,114 @@ class Api:
             g["count"] += 1
             if len(g["names"]) < 4:
                 g["names"].append(p.get("name", ""))
-        m = pp.club_map
-        out = []
-        for g in sorted(groups.values(), key=lambda g: -g["count"]):
-            if g["count"] < 3:
-                continue                     # 몇 명뿐인 묶음은 자유계약 등일 수 있어서 뺀다
-            g["set"] = m.get(f"t:{g['tid']}")
-            out.append(g)
+        gl = [g for g in sorted(groups.values(), key=lambda g: -g["count"]) if g["count"] >= 3]
+        for g in gl:
+            g["reg"] = (d["map"].get(f"t:{g['tid']}") or {}).get("reg", "")
+        regs = []
+        for r in d["reg"]:
+            kit, src = "", ""
+            if r.get("kit") and Path(r["kit"]).exists():
+                kit, src = _thumb_url(Path(r["kit"]), 110), "file"
+            elif r.get("uid"):
+                kf = gamesetup.kit_files(r["uid"])
+                if kf:
+                    kit, src = _thumb_url(Path(kf.get("home") or next(iter(kf.values()))), 110), "game"
+            links = [k for k, v in d["map"].items() if v.get("reg") == r["id"]]
+            n = sum(next((g["count"] for g in groups.values() if f"t:{g['tid']}" == k), 0) for k in links if k.startswith("t:"))
+            n += sum(1 for k in links if k.startswith("p:"))
+            people_ = []
+            for k in links:
+                if k.startswith("p:"):
+                    pr = pp.by_uid(k[2:])
+                    people_.append({"key": k, "name": (pr or {}).get("name", k[2:])})
+            regs.append({**r, "kit_thumb": kit, "kit_src": src, "players": n, "people": people_,
+                         "groups": [k for k in links if k.startswith("t:")]})
         cands = []
-        for c in pp.my_clubs:                # 내가 맡은 구단 (세이브가 이름·UID는 따로 알려 준다)
+        for c in pp.my_clubs:
             u = c.get("uid")
             if u is None:
                 continue
-            kits = gamesetup.kit_files(str(u))
+            kf = gamesetup.kit_files(str(u))
             cands.append({"uid": str(u), "name": c.get("name") or "", "why": "내가 맡은 구단",
-                          "kit": _thumb_url(Path(kits.get("home") or next(iter(kits.values()))), 96) if kits else ""})
+                          "kit": _thumb_url(Path(kf.get("home") or next(iter(kf.values()))), 96) if kf else ""})
         seen = {c["uid"] for c in cands}
-        for num in gamesetup.kit_nums():     # 유니폼은 모였는데 주인 구단을 모르는 번호
+        for num in gamesetup.kit_nums():
             if num in seen or int(num) in known or gamesetup.kit_owner(num, self._cfg.kit_aliases) != num:
                 continue
-            kits = gamesetup.kit_files(num)
-            if kits:
+            kf = gamesetup.kit_files(num)
+            if kf:
                 cands.append({"uid": num, "name": "", "why": "주인 모르는 유니폼",
-                              "kit": _thumb_url(Path(kits.get("home") or next(iter(kits.values()))), 96)})
-            if len(cands) >= 12:
+                              "kit": _thumb_url(Path(kf.get("home") or next(iter(kf.values()))), 96)})
+            if len(cands) >= 40:            # 생성 리그면 구단이 여럿일 수 있다
                 break
-        renames = [{"key": k, "uid": k[2:], **v} for k, v in m.items() if k.startswith("c:")]
-        return {"groups": out, "cands": cands, "renames": renames}
+        renames = [{"key": k, "uid": k[2:], "name": v.get("name", "")} for k, v in d["map"].items() if k.startswith("c:")]
+        return {"reg": regs, "groups": gl, "cands": cands, "renames": renames,
+                "unknown": sum(g["count"] for g in gl if not g["reg"])}
 
     @_safe
-    def club_set(self, key: str, name: str, uid: str = "") -> dict:
-        key = str(key)
-        if not (key.startswith("t:") or key.startswith("c:")):
-            return {"error": "모르는 구단이에요."}
-        name, uid = str(name or "").strip()[:60], str(uid or "").strip()
+    def club_reg_save(self, rid: str, name: str, uid: str = "", kit: str = "") -> dict:
+        name, uid, rid = str(name or "").strip()[:60], str(uid or "").strip(), str(rid or "")
+        if not name:
+            return {"error": "구단 이름을 넣어 주세요."}
         if uid and not uid.isdigit():
             return {"error": "UID는 숫자만 넣어 주세요."}
-        if not name and not uid:
-            return {"error": "구단 이름이나 UID를 넣어 주세요."}
-        m = dict(self._people.club_map)
-        m[key] = {"name": name, "uid": uid}
-        self._club_map_save(m)
+        d = self._clubs_raw()
+        r = next((x for x in d["reg"] if x["id"] == rid), None)
+        if r is None:
+            rid = "r" + str(int(time.time() * 1000))
+            r = {"id": rid}
+            d["reg"].append(r)
+        r.update(name=name, uid=uid, kit=str(kit or ""))
+        self._clubs_save(d)
+        return {"ok": True, "id": rid}
+
+    @_safe
+    def club_reg_del(self, rid: str) -> dict:
+        d = self._clubs_raw()
+        d["reg"] = [x for x in d["reg"] if x["id"] != rid]
+        d["map"] = {k: v for k, v in d["map"].items() if v.get("reg") != rid}
+        self._clubs_save(d)
         return {"ok": True}
 
     @_safe
-    def club_clear(self, key: str) -> dict:
-        m = dict(self._people.club_map)
-        m.pop(str(key), None)
-        self._club_map_save(m)
+    def club_link(self, key: str, rid: str) -> dict:
+        """'t:<팀번호>'(구단 모르는 묶음) 또는 'p:<선수UID>'를 등록 구단에 잇는다."""
+        key = str(key)
+        if not (key.startswith("t:") or key.startswith("p:")):
+            return {"error": "잘못된 연결이에요."}
+        d = self._clubs_raw()
+        if not any(x["id"] == rid for x in d["reg"]):
+            return {"error": "등록된 구단이 아니에요."}
+        if key.startswith("p:"):
+            key = "p:" + key[2:].removeprefix("r-")
+        d["map"][key] = {"reg": rid}
+        self._clubs_save(d)
         return {"ok": True}
+
+    @_safe
+    def club_unlink(self, key: str) -> dict:
+        d = self._clubs_raw()
+        d["map"].pop(str(key), None)
+        self._clubs_save(d)
+        return {"ok": True}
+
+    @_safe
+    def club_rename(self, cuid: str, name: str) -> dict:
+        cuid, name = str(cuid or "").strip(), str(name or "").strip()[:60]
+        if not cuid.isdigit() or not name:
+            return {"error": "바꿀 이름을 넣어 주세요."}
+        d = self._clubs_raw()
+        d["map"]["c:" + cuid] = {"name": name}
+        self._clubs_save(d)
+        return {"ok": True}
+
+    @_safe
+    def club_find_people(self, q: str) -> list:
+        q = str(q or "").strip()
+        if len(q) < 2:
+            return []
+        return [{"uid": str(p["uid"]).removeprefix("r-"), "name": p.get("name", ""), "club": p.get("club", ""),
+                 "age": p.get("age", "")} for p in self._people.search(q, "", "player", limit=8)]
 
     @_safe
     def browse(self, name: str, team: str, kind: str, filt: str = "all", offset: int = 0, limit: int = 50,
@@ -1178,7 +1271,7 @@ class Api:
 
     # ---------------------------------------------------------------- AI
     def _club_names(self) -> dict:
-        key = id(self._people.items)
+        key = (id(self._people.items), getattr(self._people, "version", 0))
         if getattr(self, "_cn_key", None) != key:
             m = {}
             for p in self._people.items:
@@ -1226,7 +1319,20 @@ class Api:
                 thumbs[k] = self._kthumb[key]
             out.append({"num": num, "club": owner, "name": name, "alt": alt, "known": bool(name),
                         "user": num in (self._cfg.kit_aliases or {}), "kits": thumbs})
-        out.sort(key=lambda x: (not x["known"], x["name"] or "", int(x["num"])))
+        regs = self._clubs_raw()["reg"]
+        reg_uid = {r["uid"]: r for r in regs if r.get("uid")}
+        for x in out:                         # 등록한 생성 구단 이름으로
+            r = reg_uid.get(str(x["club"]))
+            if r:
+                x["name"], x["known"], x["reg"] = r["name"], True, True
+        for r in regs:                        # 내 사진 유니폼으로 등록한 구단
+            if r.get("kit") and Path(r["kit"]).exists():
+                label = r["name"]
+                if q and q not in "".join(label.lower().split()):
+                    continue
+                out.append({"num": "reg:" + r["id"], "club": r.get("uid", ""), "name": label, "alt": "", "known": True,
+                            "user": False, "reg": True, "file": r["kit"], "kits": {"home": _thumb_url(Path(r["kit"]), 110)}})
+        out.sort(key=lambda x: (not x.get("reg"), not x["known"], x["name"] or "", int(x["num"]) if str(x["num"]).isdigit() else 0))
         return {"items": out[:80], "total": len(out), "hidden": len(hidden)}
 
     @_safe
@@ -1727,10 +1833,8 @@ class Api:
             pth = kits.get(meta.get("kit_num_kind") or "home") or next(iter(kits.values()), None)
         else:
             cuid = str(person.get("cuid", "") or "")
-            if not cuid:
-                return None
-            kits = gamesetup.kit_images(cuid, self._cfg.kit_aliases)
-            pth = kits.get(kind) or kits.get("home")
+            kits = gamesetup.kit_images(cuid, self._cfg.kit_aliases) if cuid else {}
+            pth = kits.get(kind) or kits.get("home") or self._reg_kit_file(person) or None
         if not pth:
             return None
         im = imaging.load_image(str(pth))

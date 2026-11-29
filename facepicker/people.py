@@ -158,8 +158,10 @@ class People:
         n = 0
         for p in self.items:
             tid, cuid = p.tid, p.cuid
-            hit = None
-            if cuid is None and tid is not None:
+            hit = self.club_map.get("p:" + str(p.uid).removeprefix("r-"))     # 선수 한 명을 직접 이은 것
+            if hit:
+                pass
+            elif cuid is None and tid is not None:
                 hit = self.club_map.get(f"t:{tid}")
             elif cuid is not None:
                 hit = self.club_map.get(f"c:{cuid}")
