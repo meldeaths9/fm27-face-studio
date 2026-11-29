@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.6"
+VERSION = "2.0.7"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -1772,9 +1772,10 @@ class Api:
         return {"ok": True}
 
     @_safe
-    def drawtool_uninstall(self) -> dict:
-        r = self._drawtool().uninstall()
-        return r
+    def drawtool_uninstall(self, key: str = "") -> dict:
+        """key 가 있으면 그 모델만 (일반=std, 고급=adv). 남은 모델이 없으면 통째로."""
+        dt = self._drawtool()
+        return dt.remove_model(key) if key else dt.uninstall()
 
     @_safe
     def drawtool_open_log(self, which: str = "install") -> dict:

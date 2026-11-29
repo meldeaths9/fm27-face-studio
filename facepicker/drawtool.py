@@ -477,6 +477,30 @@ class DrawTool:
                 self.task.update(active=False, error=err, finished=time.time())
 
     # ------------------------------------------------------------ 지우기
+    def remove_model(self, key: str) -> dict:
+        """모델 하나만 지운다. 남은 모델이 없으면 그림도구 전체를 지운다."""
+        if key not in MODELS:
+            return {"error": "모르는 모델이에요."}
+        with self.lock:
+            if self.task.get("active"):
+                return {"error": "설치 중에는 지울 수 없어요. 먼저 취소해 주세요."}
+        left_models = [k for k in self.models_ready() if k != key]
+        if not left_models:
+            r = self.uninstall()
+            r["all"] = True
+            return r
+        rr = _RUNNERS.get(str(self.root))
+        if rr:
+            rr.stop(force=True)
+        d = self.model_dir(key)
+        size = dir_size(d) if d.exists() else 0
+        shutil.rmtree(d, ignore_errors=True)
+        st = self.state()
+        st["models"] = [k for k in st.get("models", []) if k != key]
+        self._save_state(st)
+        left = dir_size(d) if d.exists() else 0
+        return {"freed": size - left, "left": left, "all": False}
+
     def uninstall(self) -> dict:
         with self.lock:
             if self.task.get("active"):

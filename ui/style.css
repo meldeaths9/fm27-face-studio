@@ -1211,3 +1211,4 @@ details.info .form { margin-top: 4px; }
 .clgroup { flex-direction: row !important; align-items: center; }
 .clgroup .sel { width: 180px; }
 .tdreg { color: #a99bff; font-weight: 700; border-top: 1px solid var(--line); }
+.clubpill { white-space: nowrap; font-size: 13px !important; }

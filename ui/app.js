@@ -1880,12 +1880,17 @@ function renderDT() {
     if (r) { DT = r; renderDT(); loadDT(false); }
   });
   on("#dtDel", async () => {
-    if (!await confirmBox("그림도구 지우기", `그림도구 폴더를 통째로 지워요.\n${d.root}\n\n약 ${gb(d.used || 0)}GB가 비워져요. 다시 쓰려면 처음부터 받아야 해요.`, "지우기", true)) return;
-    busy(true, "그림도구 지우는 중…");
-    const r = await call("drawtool_uninstall");
+    const mk = AB.localModel === "adv" ? "adv" : "std", m = d.models[mk];
+    const others = Object.entries(d.models).filter(([k, x]) => k !== mk && x.installed);
+    const msg = others.length
+      ? `${m.name.replace(/\s*\(.*\)/, "")} 모델만 지워요 (약 ${gb(m.size)}GB).\n${others.map(([, x]) => x.name.replace(/\s*\(.*\)/, "")).join(", ")}과 그림도구 프로그램은 그대로 남아요.`
+      : `남은 모델이 이것뿐이라 그림도구 프로그램까지 통째로 지워요.\n${d.root}\n\n다시 쓰려면 처음부터 받아야 해요.`;
+    if (!await confirmBox(`${m.name.replace(/\s*\(.*\)/, "")} 지우기`, msg, "지우기", true)) return;
+    busy(true, "지우는 중…");
+    const r = await call("drawtool_uninstall", mk);
     busy(false);
     if (r && r.error) { toast(r.error, "err", 4000); return; }
-    if (r) toast(`그림도구를 지웠어요. 약 ${gb(r.freed || 0)}GB를 비웠어요.${r.left ? " (일부 파일은 남았어요)" : ""}`, "ok", 4000);
+    if (r) toast(`${r.all ? "그림도구를 지웠어요" : "모델을 지웠어요"}. 약 ${gb(r.freed || 0)}GB를 비웠어요.${r.left ? " (일부 파일은 남았어요)" : ""}`, "ok", 4000);
     loadDT(false); renderABEngines();
   });
   if (!t.active && t.finished && !t.error && !DT._toasted) { DT._toasted = true; }
