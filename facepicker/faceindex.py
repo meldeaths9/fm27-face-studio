@@ -17,10 +17,12 @@ from pathlib import Path
 from .settings import PACK_FOLDER_NAME, OLD_PACK_FOLDER_NAMES, app_data_dir, pack_sort_key
 
 log = logging.getLogger("faceindex")
-REC_RX = re.compile(r'<record\b[^>]*?\bfrom\s*=\s*"([^"]+)"[^>]*?\bto\s*=\s*"graphics/pictures/person/(r-)?(-?\d+)/portrait"', re.I)
-REC_RX2 = re.compile(r'<record\b[^>]*?\bto\s*=\s*"graphics/pictures/person/(r-)?(-?\d+)/portrait"[^>]*?\bfrom\s*=\s*"([^"]+)"', re.I)
+_TO = r"""\bto\s*=\s*["']\s*[/\\]?graphics[/\\]+pictures[/\\]+person[/\\]+(r-)?(-?\d+)[/\\]+portrait\s*["']"""
+_FROM = r"""\bfrom\s*=\s*["']([^"']+)["']"""
+REC_RX = re.compile(r"<record\b[^>]*?" + _FROM + r"[^>]*?" + _TO, re.I)
+REC_RX2 = re.compile(r"<record\b[^>]*?" + _TO + r"[^>]*?" + _FROM, re.I)
 EXTS = (".png", ".jpg", ".jpeg", ".tga", ".bmp", ".dds")
-VERSION = 4
+VERSION = 5
 
 
 
@@ -38,22 +40,33 @@ def iter_records(root: Path, cfgs: list[Path]):
             text = cfg.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        files = None
-        for frm, uid, regen in _parse(text):
-            if files is None:
+        lists: dict[str, dict] = {}
+
+        def listing(sub: str) -> dict:          # 폴더마다 한 번만 읽는다
+            if sub not in lists:
                 try:
-                    files = {f.lower(): f for f in os.listdir(folder)}
+                    lists[sub] = {f.lower(): f for f in os.listdir(folder / sub if sub else folder)}
                 except OSError:
-                    files = {}
-            stem = frm.replace("\\", "/").split("/")[-1]
-            name = files.get(stem.lower())
-            if not name:
-                for ext in EXTS:
-                    if (stem + ext).lower() in files:
-                        name = files[(stem + ext).lower()]
-                        break
-            if name:
-                yield cfg, uid, {"path": str(folder / name), "pack": folder.name, "regen": regen}
+                    lists[sub] = {}
+            return lists[sub]
+
+        for frm, uid, regen in _parse(text):
+            parts = [x for x in frm.strip().replace("\\", "/").split("/") if x and x != "."]
+            if not parts:
+                continue
+            stem, sub = parts[-1], "/".join(parts[:-1])
+            # from="sub/123" 처럼 하위 폴더를 가리키는 팩도 있다 → 그 폴더, 없으면 config 폴더에서
+            for d in ((sub, "") if sub else ("",)):
+                files = listing(d)
+                name = files.get(stem.lower())
+                if not name:
+                    for ext in EXTS:
+                        if (stem + ext).lower() in files:
+                            name = files[(stem + ext).lower()]
+                            break
+                if name:
+                    yield cfg, uid, {"path": str(folder / d / name if d else folder / name), "pack": folder.name, "regen": regen}
+                    break
 
 
 class CompactMap:
