@@ -3,6 +3,7 @@ name: Build Windows exe
 on:
   push:
     branches: [main, beta]
+    paths-ignore: [replies.json]      # 답장만 바꿀 땐 새 버전을 만들지 않는다
   workflow_dispatch:
 
 permissions:
