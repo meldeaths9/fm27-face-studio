@@ -1220,3 +1220,12 @@ details.info .form { margin-top: 4px; }
 .newsv h4 small { color: var(--dim, #8a93ad); font-weight: 400; font-size: 12px; }
 .newsv h4 .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #3a2f12; color: #f4c95d; }
 .newsv pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.6; color: #cfd7ec; }
+
+#mNews { z-index: 70; }   /* 바뀐 점·답장 창은 설정 창보다 앞에 */
+
+/* 답장 표시 */
+#btnFix { position: relative; }
+#btnFix .rdot { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff4d5e; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--panel); animation: rpulse 1.6s ease-in-out infinite; }
+@keyframes rpulse { 50% { transform: scale(1.15); } }
+.newsv h4 .tag.new { background: #4a1620; color: #ff8a96; }
+.repreplies { max-height: 34vh; overflow: auto; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg2); }

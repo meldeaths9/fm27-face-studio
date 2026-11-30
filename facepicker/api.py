@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.11"
+VERSION = "2.0.12"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -1018,20 +1018,20 @@ class Api:
     REPLIES_URL = "https://raw.githubusercontent.com/meldeaths9/fm27-face-studio/main/replies.json"
 
     @_safe
-    def report_replies(self, all: bool = False) -> dict:
-        """내가 보낸 오류 보고에 개발자 답장이 왔는지 (저장소의 replies.json). 보내는 정보 없음."""
+    def report_replies(self) -> dict:
+        """내가 보낸 오류 보고에 온 개발자 답장 전부 (최신 먼저) + 아직 안 본 번호. 본 것으로 표시하진 않는다."""
         import urllib.request
         c = self._cfg
         ids = list(getattr(c, "report_ids", None) or [])
         if not ids:
-            return {"items": []}
+            return {"items": [], "unread": [], "sent": 0}
         try:
             req = urllib.request.Request(self.REPLIES_URL + f"?t={int(time.time() // 60)}", headers={"User-Agent": f"FMFaceStudio/{VERSION}"})
             with urllib.request.urlopen(req, timeout=8, context=updater._ctx()) as r:
                 data = json.loads(r.read().decode("utf-8"))
         except Exception as e:  # noqa: BLE001
             log.info("답장 확인 실패: %s", e)
-            return {"items": [], "error": "답장을 확인하지 못했어요. 인터넷 연결을 확인해 주세요." if all else ""}
+            return {"items": [], "unread": [], "sent": len(ids), "error": "답장을 확인하지 못했어요. 인터넷 연결을 확인해 주세요."}
         seen = set(getattr(c, "replies_seen", None) or [])
         items = []
         for rid in reversed(ids):
@@ -1039,12 +1039,15 @@ class Api:
             if not x:
                 continue
             x = x if isinstance(x, dict) else {"text": str(x)}
-            if all or rid not in seen:
-                items.append({"rid": rid, "text": str(x.get("text", ""))[:3000], "date": str(x.get("date", ""))[:10]})
-        if items and not all:
-            c.replies_seen = sorted(seen | {i["rid"] for i in items})[-60:]
-            c.save()
-        return {"items": items, "sent": len(ids)}
+            items.append({"rid": rid, "text": str(x.get("text", ""))[:3000], "date": str(x.get("date", ""))[:10]})
+        return {"items": items, "unread": [i["rid"] for i in items if i["rid"] not in seen], "sent": len(ids)}
+
+    @_safe
+    def report_replies_read(self, rids: list) -> dict:
+        c = self._cfg
+        c.replies_seen = sorted(set(getattr(c, "replies_seen", None) or []) | {str(x) for x in rids or []})[-60:]
+        c.save()
+        return {"ok": True}
 
     @_safe
     def make_report(self) -> dict:

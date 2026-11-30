@@ -1289,8 +1289,8 @@ function applyState(st) {
   else if (st.pack_moved === "failed") toast("내 사진 폴더 이름을 바꾸지 못했어요. FM27을 끄고 프로그램을 다시 켜 주세요.", "err", 8000);
   setTimeout(() => checkUpdate(false), 200);
   setTimeout(() => showNews(false), 900);
-  setTimeout(() => showReplies(false), 3500);
-  setInterval(() => showReplies(false), 3 * 60 * 1000);     // 켜 두는 동안에도 3분마다 답장 확인
+  setTimeout(checkReplies, 3500);
+  setInterval(checkReplies, 3 * 60 * 1000);     // 켜 두는 동안에도 3분마다 답장 확인     // 켜 두는 동안에도 3분마다 답장 확인
   tourMaybe("main", 1200);
   setTimeout(async () => {             // 지난번에 튕겼으면 한 번 물어보기
     const rp = await call("report_pending");
@@ -1317,18 +1317,44 @@ function renderNews(r, all) {
 $("#btnNews").onclick = () => showNews(true);
 
 /* ------------------------------------------------------------------ 오류 보고 답장 */
-async function showReplies(all) {
-  const r = await call("report_replies", all);
-  if (!r) return;
-  if (!r.items || !r.items.length) {
-    if (all) toast(r.error || (r.sent ? "아직 답장이 없어요." : "보낸 오류 보고가 없어요."), r.error ? "err" : "ok", 2500);
-    return;
+const REP = { items: [], unread: [], popped: new Set() };
+const repHtml = (items, unread) => items.map((x) => `<div class="newsv"><h4>보고 번호 ${esc(x.rid)}${unread.includes(x.rid) ? '<span class="tag new">새 답장</span>' : ""}<small>${esc(x.date || "")}</small></h4><pre>${esc(x.text)}</pre></div>`).join("");
+function repBadge() {
+  const n = REP.unread.length, b = $("#btnFix");
+  let d = b.querySelector(".rdot");
+  if (!n) { if (d) d.remove(); b.title = "개발자에게 오류 보내기"; return; }
+  if (!d) { d = document.createElement("span"); d.className = "rdot"; b.appendChild(d); }
+  d.textContent = n > 9 ? "9+" : String(n);
+  b.title = `개발자 답장 ${n}개가 왔어요 · 눌러서 보기`;
+}
+function repRead() {
+  if (!REP.unread.length) return;
+  call("report_replies_read", REP.unread); REP.unread = []; repBadge();
+}
+async function checkReplies() {
+  const r = await call("report_replies");
+  if (!r || r.error) return r;
+  REP.items = r.items || []; REP.unread = r.unread || [];
+  repBadge();
+  const fresh = REP.unread.filter((k) => !REP.popped.has(k));
+  if (fresh.length && !$(".modal.on")) {           // 처음 본 답장만 창으로 (놓쳐도 문제 해결 버튼에 표시가 남는다)
+    fresh.forEach((k) => REP.popped.add(k));
+    showReplies(false);
+  } else if (fresh.length) {
+    fresh.forEach((k) => REP.popped.add(k));
+    toast("개발자 답장이 왔어요. 위쪽 '⚠ 문제 해결'을 눌러 보세요.", "info", 8000);
   }
-  if (!all && $(".modal.on")) { toast("개발자 답장이 왔어요. 설정 → 문제 해결 → '답장 보기'에서 볼 수 있어요.", "info", 8000); return; }
+  return r;
+}
+async function showReplies(all) {
+  if (all) { const r = await checkReplies(); if (r && r.error) { toast(r.error, "err", 3000); return; } }
+  const items = all ? REP.items : REP.items.filter((x) => REP.unread.includes(x.rid));
+  if (!items.length) { if (all) toast("아직 답장이 없어요.", "ok", 2500); return; }
   $("#newsT").textContent = all ? "개발자 답장" : "개발자 답장이 왔어요";
-  $("#newsHint").textContent = "설정 → 문제 해결 → '답장 보기'에서 다시 볼 수 있어요.";
-  $("#newsBody").innerHTML = r.items.map((x) => `<div class="newsv"><h4>보고 번호 ${esc(x.rid)}<small>${esc(x.date || "")}</small></h4><pre>${esc(x.text)}</pre></div>`).join("");
+  $("#newsHint").textContent = "위쪽 '⚠ 문제 해결'에서 다시 볼 수 있어요.";
+  $("#newsBody").innerHTML = repHtml(items, REP.unread);
   $("#mNews").classList.add("on");
+  repRead();
 }
 $("#btnReplies").onclick = () => showReplies(true);
 
@@ -1470,7 +1496,11 @@ $("#wClose").onclick = () => call("win_close");
 function openReport(why) {
   $("#repWhy").hidden = !why; $("#repWhy").textContent = why || "";
   $("#repNote").value = "";
+  const rb = $("#repReplies");                     // 받은 답장도 여기서 보여 준다
+  rb.hidden = !REP.items.length;
+  rb.innerHTML = REP.items.length ? `<span class="lbl3">개발자 답장</span>` + repHtml(REP.items.slice(0, 5), REP.unread) : "";
   $("#mReport").classList.add("on");
+  repRead();
   setTimeout(() => $("#repNote").focus(), 50);
 }
 const closeReport = () => $("#mReport").classList.remove("on");
