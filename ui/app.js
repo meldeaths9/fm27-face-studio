@@ -1354,7 +1354,7 @@ async function showReplies(all) {
   $("#newsHint").textContent = "위쪽 '⚠ 문제 해결'에서 다시 볼 수 있어요.";
   $("#newsBody").innerHTML = repHtml(items, REP.unread);
   $("#mNews").classList.add("on");
-  repRead();
+  if (all) repRead();          // 저절로 뜬 알림 창만으론 읽음 처리 안 함 → 문제 해결을 열 때까지 숫자 유지
 }
 $("#btnReplies").onclick = () => showReplies(true);
 
