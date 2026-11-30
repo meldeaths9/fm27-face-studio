@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.10"
+VERSION = "2.0.11"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -910,6 +910,11 @@ class Api:
         safe = {k: v for k, v in c.__dict__.items() if not k.startswith("_") and k not in ("ai_cfg", "club_hints", "pinned", "prompt_tpls", "report_ids", "replies_seen")}
         safe["ai_cfg"] = {pid: {"model": (v or {}).get("model", ""), "has_key": bool((v or {}).get("key"))}
                           for pid, v in (c.ai_cfg or {}).items()}
+        try:
+            ix = self._index
+            out.append(f"기존 사진 색인: {len(ix.map)}장 · 찾는 중 {ix.building} · config {getattr(ix, 'configs', '?')}개")
+        except Exception:  # noqa: BLE001
+            pass
         out.append("\n== 설정 (API 키 제외) ==\n" + json.dumps(safe, ensure_ascii=False, indent=1, default=str))
         try:
             st = gamesetup.status(c.game_dir)
@@ -1021,7 +1026,7 @@ class Api:
         if not ids:
             return {"items": []}
         try:
-            req = urllib.request.Request(self.REPLIES_URL + f"?t={int(time.time() // 600)}", headers={"User-Agent": f"FMFaceStudio/{VERSION}"})
+            req = urllib.request.Request(self.REPLIES_URL + f"?t={int(time.time() // 60)}", headers={"User-Agent": f"FMFaceStudio/{VERSION}"})
             with urllib.request.urlopen(req, timeout=8, context=updater._ctx()) as r:
                 data = json.loads(r.read().decode("utf-8"))
         except Exception as e:  # noqa: BLE001

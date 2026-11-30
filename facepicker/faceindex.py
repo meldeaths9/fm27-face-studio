@@ -206,7 +206,8 @@ class FaceIndex:
         try:
             (app_data_dir() / "face_index.json").unlink(missing_ok=True)      # 예전 큰 색인 파일
             m, meta = CompactMap.load(self._cache_path())
-            if meta.get("version") == VERSION and meta.get("root") == str(Path(graphics_dir)):
+            # 버전이 바뀌었어도 새로 찾는 동안은 지난번 색인을 보여 준다 (안 그러면 그동안 전부 '사진 없음')
+            if meta.get("root") == str(Path(graphics_dir)):
                 self.map, self.root = m, str(Path(graphics_dir))
         except Exception:  # noqa: BLE001
             pass
@@ -255,6 +256,7 @@ class FaceIndex:
                 except Exception:
                     pass
             from . import worker
+            log.info("얼굴 색인 새로 만드는 중: config %d개", len(cfgs))
             if worker.run(["index", str(root), self.ours_name or PACK_FOLDER_NAME], timeout=900):
                 try:
                     m, meta = CompactMap.load(self._cache_path())
@@ -265,6 +267,7 @@ class FaceIndex:
                         return
                 except Exception:  # noqa: BLE001
                     pass
+            log.warning("일꾼 색인이 안 돼서 여기서 직접 만들어요")
             self._build_here(root, cfgs, stamp)
         except Exception:  # noqa: BLE001
             log.exception("얼굴 색인 실패")

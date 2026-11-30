@@ -1290,6 +1290,7 @@ function applyState(st) {
   setTimeout(() => checkUpdate(false), 200);
   setTimeout(() => showNews(false), 900);
   setTimeout(() => showReplies(false), 3500);
+  setInterval(() => showReplies(false), 3 * 60 * 1000);     // 켜 두는 동안에도 3분마다 답장 확인
   tourMaybe("main", 1200);
   setTimeout(async () => {             // 지난번에 튕겼으면 한 번 물어보기
     const rp = await call("report_pending");
@@ -1323,7 +1324,7 @@ async function showReplies(all) {
     if (all) toast(r.error || (r.sent ? "아직 답장이 없어요." : "보낸 오류 보고가 없어요."), r.error ? "err" : "ok", 2500);
     return;
   }
-  if (!all && $(".modal.on")) { setTimeout(() => showReplies(false), 5000); return; }
+  if (!all && $(".modal.on")) { toast("개발자 답장이 왔어요. 설정 → 문제 해결 → '답장 보기'에서 볼 수 있어요.", "info", 8000); return; }
   $("#newsT").textContent = all ? "개발자 답장" : "개발자 답장이 왔어요";
   $("#newsHint").textContent = "설정 → 문제 해결 → '답장 보기'에서 다시 볼 수 있어요.";
   $("#newsBody").innerHTML = r.items.map((x) => `<div class="newsv"><h4>보고 번호 ${esc(x.rid)}<small>${esc(x.date || "")}</small></h4><pre>${esc(x.text)}</pre></div>`).join("");
