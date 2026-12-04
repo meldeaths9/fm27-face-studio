@@ -694,6 +694,21 @@ class Api:
         return {"ok": True, "id": rid}
 
     @_safe
+    def club_kit_set(self, cuid, name: str, kit: str) -> dict:
+        """내 유니폼 사진을 이 구단 유니폼으로 기억한다 (게임에서 유니폼 그림을 못 모으는 구단용)."""
+        cu, name, kit = str(cuid or "").strip(), str(name or "").strip()[:60], str(kit or "")
+        if not cu.isdigit() or not kit or not Path(kit).exists():
+            return {"error": "구단이나 유니폼 사진을 찾지 못했어요."}
+        d = self._clubs_raw()
+        r = next((x for x in d["reg"] if str(x.get("uid") or "") == cu), None)
+        if r is None:
+            r = {"id": "r" + str(int(time.time() * 1000)), "name": name or cu, "uid": cu}
+            d["reg"].append(r)
+        r["kit"] = kit
+        self._clubs_save(d)
+        return {"ok": True}
+
+    @_safe
     def club_reg_del(self, rid: str) -> dict:
         d = self._clubs_raw()
         d["reg"] = [x for x in d["reg"] if x["id"] != rid]
@@ -1374,7 +1389,7 @@ class Api:
         out = {}
         for c in list(dict.fromkeys(str(x) for x in clubs or []))[:6]:
             imgs = gamesetup.kit_images(c, self._cfg.kit_aliases) if c else {}
-            f = imgs.get(kind) or imgs.get("home")
+            f = imgs.get(kind) or imgs.get("home") or self._reg_kit_file({"cuid": c})
             out[c] = _thumb_url(Path(f), 260) if f else ""
         return {"items": out}
 

@@ -349,14 +349,13 @@ $("#qTeam").addEventListener("input", () => {
     if (!q || S.teamClub) { dd.hidden = true; return; }
     const list = await call("clubs", q) || [];
     dd.innerHTML = list.map((c, i) => `<div class="tdi" data-i="${i}"><b>${esc(c.name)}</b>${c.mine ? ' <span class="tg">내 팀</span>' : ""}${c.alt ? ` <span class="tg2">${esc(c.alt)}</span>` : ""}<small>선수 ${c.players}명${c.example ? " · 예: " + esc(c.example) : ""}</small></div>`).join("")
-      + `<div class="tdi tdreg">＋ 생성 구단 등록 <small>찾는 구단이 없나요? 에디터로 만든 구단을 등록해요</small></div>`;
-    dd.querySelector(".tdreg").onmousedown = (e) => { e.preventDefault(); dd.hidden = true; openClubs(list.length ? "" : q); };
+;
     $$(".tdi", dd).forEach((el) => el.onmousedown = (e) => {
       e.preventDefault();
       const c = list[+el.dataset.i];
       $("#qTeam").value = c.name; setTeamClub(c); dd.hidden = true; doSearch(true);
     });
-    dd.hidden = false;
+    dd.hidden = !list.length;
   }, 180);
 });
 $("#qTeam").addEventListener("blur", () => setTimeout(() => { $("#teamDD").hidden = true; }, 120));
@@ -1974,7 +1973,19 @@ function renderABOpts() {
     : AB.kitNum ? `지금: ${AB.kitNumName} ${KIND_KO[AB.kitNumKind] || ""} (모두 같은 유니폼)` : `지금: 각자 구단 ${KIND_KO[AB.kitKind] || "홈"} 유니폼`;
   const kp = $("#abKitPicked");
   kp.hidden = !AB.kitNum && !AB.kitFile;
-  if (AB.kitNum || AB.kitFile) kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`;
+  if (AB.kitNum || AB.kitFile) {
+    // 내 사진 유니폼: 고른 사람들 구단에 붙여 두면 다음부터 그 구단 선수는 알아서 이 유니폼을 입어요
+    const clubs = new Map();
+    if (AB.kitFile) for (const p of abTargets()) if (p.cuid && !clubs.has(String(p.cuid))) clubs.set(String(p.cuid), p.club || String(p.cuid));
+    kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`
+      + [...clubs].slice(0, 3).map(([c, n]) => `<a class="kitsave" data-c="${esc(c)}" data-n="${esc(n)}">💾 ${esc(n)} 유니폼으로 저장</a>`).join("");
+    $$(".kitsave", kp).forEach((a) => a.onclick = async () => {
+      const r = await call("club_kit_set", a.dataset.c, a.dataset.n, AB.kitFile);
+      if (!r || r.error) { toast((r && r.error) || "저장하지 못했어요", "err"); return; }
+      toast(`${a.dataset.n} 유니폼으로 저장했어요. 다음부터 이 구단 선수는 알아서 입어요.`, "ok", 3500);
+      AB.kitFile = ""; AB.kitFileImg = ""; renderABOpts();
+    });
+  }
   const kr = $("#abKitReset"); if (kr) kr.onclick = () => { AB.kitNum = ""; AB.kitFile = ""; AB.kitFileImg = ""; renderABOpts(); };
   renderABKitThumbs();
   $("#abKitKind").style.display = AB.kitNum || AB.kitFile ? "none" : "";
@@ -2675,9 +2686,6 @@ async function checkClubGroups() {
   const r = await call("club_info");
   if (!r || r.error) return;
   CL.data = r;
-  const b = $("#btnClubs");
-  b.classList.toggle("warn", r.unknown > 0);
-  b.textContent = r.unknown > 0 ? `⚠ 생성 구단 등록 (구단 모르는 선수 ${r.unknown}명)` : "생성 구단 등록 ›";
   if ($("#mClubs").classList.contains("on")) renderClubs();
 }
 function clubKitHtml(src, big) { return src ? `<img src="${src}">` : `<i>👕</i>`; }
@@ -2686,7 +2694,7 @@ function renderClubs() {
   const opts = (sel) => `<option value="">구단 고르기…</option>` + r.reg.map((x) => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.name)}</option>`).join("");
   let h = "";
   // 1) 등록한 구단
-  h += `<div class="clsec"><div class="clhead"><span class="lbl3">등록한 생성 구단</span><span class="grow"></span><button class="btn sm primary" id="clNew">＋ 생성 구단 등록</button></div>`;
+  h += `<div class="clsec"><div class="clhead"><span class="lbl3">저장한 구단 유니폼</span><span class="grow"></span><button class="btn sm primary" id="clNew">＋ 구단 추가</button></div>`;
   if (!r.reg.length) h += `<div class="hint">아직 없어요. 에디터로 만든 구단을 등록하면 AI로 그리기의 '다른 유니폼 고르기'에 나오고, 선수를 이으면 그 선수들의 구단이 돼요.</div>`;
   h += `<div class="clregs">` + r.reg.map((x) => `<div class="clreg">${clubKitHtml(x.kit_thumb)}
       <div class="grow"><b>${esc(x.name)}</b><small>${x.uid ? "UID " + esc(x.uid) : "UID 없음"} · ${x.kit_src === "file" ? "내 사진 유니폼" : x.kit_src === "game" ? "게임 유니폼" : "유니폼 없음"} · 선수 ${x.players}명</small>
@@ -2799,7 +2807,6 @@ async function openClubs(newName) {
   CL.edit = newName != null ? { id: "", name: newName, uid: "", kit: "", kitThumb: "" } : null;
   renderClubs(); $("#mClubs").classList.add("on");
 }
-$("#btnClubs").onclick = () => openClubs();
 $("#btnClubs2").onclick = () => openClubs();
 $("#clubX").onclick = () => $("#mClubs").classList.remove("on");
 $("#clubOk").onclick = () => $("#mClubs").classList.remove("on");
