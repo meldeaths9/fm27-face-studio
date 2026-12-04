@@ -56,6 +56,7 @@ async function call(name, ...args) {
     const r = await API[name](...args);
     if (r && typeof r === "object" && !Array.isArray(r) && r.error) {
       if (r.error === "need_key") return r;
+      if (r.blocked) { confirmBox("사진을 쓰지 못했어요", r.error, "확인", false, "닫기"); return null; }   // 랜섬웨어 방지 안내는 길어서 창으로
       toast(r.error, "err");
       return null;
     }

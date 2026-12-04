@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.15"
+VERSION = "2.0.16"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -96,6 +96,21 @@ def _clean_uid(raw) -> tuple[str, bool]:
     return "".join(c for c in s if c.isdigit()), prefixed
 
 
+# graphics 폴더에 쓰는 일들. 여기서 '파일 없음·권한 없음'이 나면 대부분 Windows 랜섬웨어 방지(제어된 폴더 액세스)다
+_WRITE_FNS = {"apply_all", "open_pack_dir", "applied_remove", "applied_remove_later"}
+WRITE_BLOCKED = ("문서 폴더에 사진을 쓰지 못했어요. Windows 보안의 '랜섬웨어 방지'가 막고 있을 수 있어요.\n\n"
+                 "Windows 보안 → 바이러스 및 위협 방지 → 랜섬웨어 방지 관리 → "
+                 "'제어된 폴더 액세스를 통해 앱 허용' → 허용되는 앱 추가 → 최근에 차단된 앱에서 FM Face Studio를 골라 주세요.\n"
+                 "그다음 다시 눌러 주세요.")
+
+
+def _write_blocked(e: Exception) -> bool:
+    if not isinstance(e, (FileNotFoundError, PermissionError)):
+        return False
+    f = str(getattr(e, "filename", "") or "")
+    return "graphics" in f.lower() or "sports interactive" in f.lower()
+
+
 def _safe(fn):
     """예외를 {'error': ...}로 바꿔 화면에 전달."""
     def wrap(self, *a, **k):
@@ -104,6 +119,9 @@ def _safe(fn):
         except providers.ProviderError as e:
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001
+            if fn.__name__ in _WRITE_FNS and _write_blocked(e):
+                log.error("%s 실패 (문서 폴더 쓰기 막힘?): %s", fn.__name__, e)
+                return {"error": WRITE_BLOCKED, "blocked": True}
             log.error("%s 실패\n%s", fn.__name__, traceback.format_exc())
             return {"error": f"{type(e).__name__}: {e}"}
     wrap.__name__ = fn.__name__
@@ -938,6 +956,14 @@ class Api:
             out.append(f"기존 사진 색인: {len(ix.map)}장 · 찾는 중 {ix.building} · config {getattr(ix, 'configs', '?')}개")
         except Exception:  # noqa: BLE001
             pass
+        try:
+            g = Path(c.graphics_dir)
+            t = g / ".fs_write_test"
+            t.write_text("ok", encoding="utf-8")
+            t.unlink()
+            out.append("graphics 폴더 쓰기: 됨")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"graphics 폴더 쓰기: 안 됨 ({type(e).__name__}) — 랜섬웨어 방지(제어된 폴더 액세스) 의심")
         out.append("\n== 설정 (API 키 제외) ==\n" + json.dumps(safe, ensure_ascii=False, indent=1, default=str))
         try:
             st = gamesetup.status(c.game_dir)
