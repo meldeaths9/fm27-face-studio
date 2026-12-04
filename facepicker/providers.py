@@ -213,16 +213,24 @@ def gen_codex(cfg: dict, prompt: str, photo) -> Image.Image:
                 pass
         return sorted(res, key=lambda p: p.stat().st_mtime, reverse=True)
 
-    # 1) 작업 폴더의 result.png  2) Codex 가 그림을 처음 저장한 곳 (~/.codex/generated_images/<세션>)
-    #    윈도우 샌드박스가 만든 파일은 권한 때문에 앱이 못 열 때가 있어서 원본을 다시 찾는다
-    cands = _since(work.rglob("*.png"))
-    home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")) / "generated_images"
+    # 윈도우 샌드박스가 작업 폴더에 복사한 result.png 는 권한 때문에 앱이 못 열 때가 많다
+    # → Codex 가 그림을 처음 저장한 원본(~/.codex/generated_images/...)을 먼저 연다
     import re as _re
+    home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")) / "generated_images"
+    cands: list[Path] = []
+    for raw in _re.findall(r"generated_images[\\/]+([^\\/'\"\s]+)[\\/]+([^\\/'\"\s]+?\.png)", out):
+        p = home / raw[0] / raw[1]
+        if p not in cands and p.exists():
+            cands.append(p)
+    cands = cands[::-1]                                   # 마지막에 말한 그림이 최종본
     m = _re.search(r"session id:\s*([0-9a-fA-F-]{16,})", out)
     if m and (home / m.group(1)).is_dir():
-        cands += _since((home / m.group(1)).rglob("*.png"))
-    elif home.is_dir():
-        cands += _since(home.rglob("*.png"))[:1]
+        cands += [p for p in _since((home / m.group(1)).rglob("*.png")) if p not in cands]
+    cands += [p for p in _since(work.rglob("*.png")) if p not in cands]
+    if home.is_dir():
+        cands += [p for p in _since(home.rglob("*.png"))[:1] if p not in cands]
+    if not cands:
+        log.info("codex 그림 후보 없음 (session=%s, home=%s)", m.group(1) if m else None, home)
     err = None
     for p in cands:
         try:
