@@ -117,6 +117,8 @@ class People:
         data.pop("people", None)          # 원본 목록은 바로 버린다
         self.my_clubs = list(data.get("my_clubs", []))
         self.save = data.get("save", "")
+        # 예전 판(2.0.14 이하)은 구단을 세이브 안 번호로 기억했다 → 'c:<옛 번호>' 연결도 찾을 수 있게
+        self._old_cuid = {v: int(k) for k, v in (data.get("club_ids") or {}).items() if str(k).isdigit()}
         self._orig = {}
         self.apply_clubs(getattr(self, "club_map", None) or {}, rekey=False)
         self._rekey()
@@ -165,6 +167,9 @@ class People:
                 hit = self.club_map.get(f"t:{tid}")
             elif cuid is not None:
                 hit = self.club_map.get(f"c:{cuid}")
+                old = getattr(self, "_old_cuid", {}).get(cuid)
+                if not hit and old is not None:
+                    hit = self.club_map.get(f"c:{old}")
             if not hit:
                 continue
             self._orig[p] = (p.club, p.cuid, p.mine)

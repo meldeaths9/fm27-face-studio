@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.14"
+VERSION = "2.0.15"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -517,6 +517,14 @@ class Api:
             data = savedata.load_cache(p)
             if data is not None:
                 return data
+        # 큰 세이브를 앱 안에서 다시 읽으면 메모리가 모자라 앱이 같이 꺼질 수 있다 → 작은 세이브만 여기서 다시
+        try:
+            size = Path(p).stat().st_size
+        except OSError:
+            size = 0
+        if size > 120 * 1024 * 1024:
+            raise RuntimeError("세이브를 읽지 못했어요. 게임에서 다시 저장한 뒤 '세이브 다시 읽기'를 눌러 주세요. "
+                               "계속 안 되면 ⚠ 문제 해결로 보내 주세요.")
         return savedata.read_save(p)
 
     @_safe
@@ -928,6 +936,7 @@ class Api:
             out.append("\n== 지난번 crash.log ==\n" + tail(ad / "crash_prev.log", 200))
         out.append("\n== 이번 app.log (끝 300줄) ==\n" + tail(ad / "app.log"))
         out.append("\n== 이번 crash.log ==\n" + tail(ad / "crash.log", 200))
+        out.append("\n== worker.log (세이브 읽기·사진 찾기, 끝 60줄) ==\n" + tail(ad / "worker.log", 60))
         try:
             dt = self._drawtool()
             if (dt.root / "draw.log").exists():

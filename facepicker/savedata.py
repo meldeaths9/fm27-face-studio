@@ -16,7 +16,7 @@ from .pack import looks_like_newgen
 from .settings import app_data_dir, default_fm_user_dir
 
 log = logging.getLogger("savedata")
-CACHE_VERSION = 8
+CACHE_VERSION = 9
 
 JOB_KO = {
     "COACH": "코치", "CHAIRPERSON": "회장", "DIRECTOR": "이사", "MANAGING_DIRECTOR": "대표이사",
@@ -138,20 +138,64 @@ def _mark_same_name_clubs(people: list[dict], my_club_uids: set) -> None:
         p["alt"] = "다른 나라" if (nat is not None and mm[1] is not None and nat != mm[1]) else "동명 클럽"
 
 
+def _relax_unique_ids() -> None:
+    """fmsave 는 사람 기록 끝의 '다음 사람 번호, UID, UID' 머리로 고유 번호(UID)를 찾는다.
+    에디터(pre-game editor)로 만든 사람은 세 번째 칸이 UID 가 아니어서 고유 번호가 비고 목록에서 빠진다.
+    원래 방법이 실패했을 때만, 같은 자리에서 범위 안의 UID 가 딱 하나면 그걸 쓴다."""
+    try:
+        import struct
+        from fmsave.readers import players as _pr, player_scan as _ps
+        if getattr(_pr.closing_person_header, "_fs_relaxed", False):
+            return
+        orig = _pr.closing_person_header
+
+        def relaxed(game_db, pid, start, end, floor, ceil, *, allocated_uid_minimum):
+            r = orig(game_db, pid, start, end, floor, ceil, allocated_uid_minimum=allocated_uid_minimum)
+            if r is not None:
+                return r
+            needle = struct.pack("<I", pid + 1)
+            found = []
+            h = game_db.find(needle, start, end)
+            while 0 <= h <= len(game_db) - 12 and len(found) < 2:
+                _, u, _c = struct.unpack_from("<III", game_db, h)
+                if u >= allocated_uid_minimum and u > floor and (ceil is None or u <= ceil):
+                    found.append((h, u))
+                h = game_db.find(needle, h + 1, end)
+            return _ps.ClosingPersonHeader(found[0][0], found[0][1]) if len(found) == 1 else None
+
+        relaxed._fs_relaxed = True
+        _pr.closing_person_header = relaxed
+    except Exception as e:  # noqa: BLE001 — fmsave 구조가 바뀌면 원래대로
+        log.info("에디터 선수 UID 보정 못 함: %s", e)
+
+
 def read_save(path: str | Path) -> dict:
     """세이브를 읽어 인물 목록을 만들고 캐시에 저장."""
     import fmsave  # 무거운 import는 필요할 때만
 
+    _relax_unique_ids()
     p = Path(path)
     t0 = time.time()
     people: list[dict] = []
     my_clubs: list[dict] = []
+    club_ids: dict = {}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         with fmsave.open(p) as s:
             info = s.info
+            # 세이브 안 구단 번호 → 진짜 구단 UID (유니폼·생성 구단 등록은 진짜 UID 를 쓴다. 새 구단은 둘이 다르다)
+            try:
+                for c in s.clubs():
+                    if c.uid is not None and c.unique_id is not None and c.uid != c.unique_id:
+                        club_ids[c.uid] = c.unique_id
+            except Exception as e:  # noqa: BLE001
+                log.info("구단 UID 표 못 읽음: %s", e)
+
+            def U(x):
+                return club_ids.get(x, x) if x is not None else None
+
             for m in s.managed_clubs():
-                my_clubs.append({"uid": m.club_uid, "name": m.club_name, "short": m.club_short_name,
+                my_clubs.append({"uid": U(m.club_uid), "name": m.club_name, "short": m.club_short_name,
                                  "manager": m.manager_name, "manager_staff_uid": m.manager_staff_uid})
             my_club_uids = {c["uid"] for c in my_clubs}
 
@@ -162,8 +206,8 @@ def read_save(path: str | Path) -> dict:
                     continue
                 club = pl.club_name or ""
                 slot = getattr(pl, "team_slot", None)
-                tclub = getattr(pl, "team_club_uid", None)
-                cuid = getattr(pl, "club_uid", None)
+                tclub = U(getattr(pl, "team_club_uid", None))
+                cuid = U(getattr(pl, "club_uid", None))
                 squad_keys.append((cuid, tclub, slot))
                 people.append({
                     "uid": str(uid), "name": _name(pl), "club": club, "age": pl.age or "",
@@ -183,7 +227,7 @@ def read_save(path: str | Path) -> dict:
                 if st.job is not None and getattr(st.job, "label", None) is not None:
                     job = JOB_KO.get(st.job.label.name, "")
                 club = st.club_name or ""
-                scuid = getattr(st, "club_uid", None)
+                scuid = U(getattr(st, "club_uid", None))
                 people.append({
                     "uid": str(uid), "name": _name(st), "club": club, "age": st.age or "",
                     "kind": "staff", "newgen": bool(st.is_human_manager) or looks_like_newgen(str(uid)),
@@ -201,7 +245,7 @@ def read_save(path: str | Path) -> dict:
     data = {
         "version": CACHE_VERSION, **_stamp(p),
         "game": f"{getattr(getattr(info, 'version', None), 'major', '')}",
-        "my_clubs": my_clubs, "cols": cols, "read_seconds": round(time.time() - t0, 1), "read_at": time.time(),
+        "my_clubs": my_clubs, "cols": cols, "club_ids": {str(k): v for k, v in club_ids.items()}, "read_seconds": round(time.time() - t0, 1), "read_at": time.time(),
     }
     tmp = cache_path().with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
