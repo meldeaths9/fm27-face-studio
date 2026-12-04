@@ -1961,6 +1961,18 @@ function renderDT() {
   });
   if (!t.active && t.finished && !t.error && !DT._toasted) { DT._toasted = true; }
 }
+function renderKitSave() {
+  // 내 사진 유니폼: 미리보기 아래 버튼으로 고른 사람들 구단에 저장 (다음부터 그 구단 선수는 알아서 입는다)
+  const ks = $("#abKitSave"), clubs = new Map();
+  if (AB.kitFile) for (const p of abTargets()) if (p.cuid && !clubs.has(String(p.cuid))) clubs.set(String(p.cuid), p.club || String(p.cuid));
+  ks.innerHTML = [...clubs].slice(0, 3).map(([c, n]) => `<button class="btn sm primary kitsave" data-c="${esc(c)}" data-n="${esc(n)}" title="다음부터 ${esc(n)} 선수는 알아서 이 유니폼을 입어요">💾 ${esc(n)} 유니폼으로 저장</button>`).join("");
+  $$(".kitsave", ks).forEach((a) => a.onclick = async () => {
+    const r = await call("club_kit_set", a.dataset.c, a.dataset.n, AB.kitFile);
+    if (!r || r.error) { toast((r && r.error) || "저장하지 못했어요", "err"); return; }
+    toast(`${a.dataset.n} 유니폼으로 저장했어요. 다음부터 이 구단 선수는 알아서 입어요.`, "ok", 3500);
+    AB.kitFile = ""; AB.kitFileImg = ""; renderABOpts();
+  });
+}
 function renderABOpts() {
   $$("#abTask button").forEach((b) => b.classList.toggle("on", b.dataset.v === AB.task));
   $$("#abKitKind button").forEach((b) => b.classList.toggle("on", b.dataset.v === "none" ? !$("#abKit").checked : $("#abKit").checked && b.dataset.v === AB.kitKind));
@@ -1973,19 +1985,8 @@ function renderABOpts() {
     : AB.kitNum ? `지금: ${AB.kitNumName} ${KIND_KO[AB.kitNumKind] || ""} (모두 같은 유니폼)` : `지금: 각자 구단 ${KIND_KO[AB.kitKind] || "홈"} 유니폼`;
   const kp = $("#abKitPicked");
   kp.hidden = !AB.kitNum && !AB.kitFile;
-  if (AB.kitNum || AB.kitFile) {
-    // 내 사진 유니폼: 고른 사람들 구단에 붙여 두면 다음부터 그 구단 선수는 알아서 이 유니폼을 입어요
-    const clubs = new Map();
-    if (AB.kitFile) for (const p of abTargets()) if (p.cuid && !clubs.has(String(p.cuid))) clubs.set(String(p.cuid), p.club || String(p.cuid));
-    kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`
-      + [...clubs].slice(0, 3).map(([c, n]) => `<a class="kitsave" data-c="${esc(c)}" data-n="${esc(n)}">💾 ${esc(n)} 유니폼으로 저장</a>`).join("");
-    $$(".kitsave", kp).forEach((a) => a.onclick = async () => {
-      const r = await call("club_kit_set", a.dataset.c, a.dataset.n, AB.kitFile);
-      if (!r || r.error) { toast((r && r.error) || "저장하지 못했어요", "err"); return; }
-      toast(`${a.dataset.n} 유니폼으로 저장했어요. 다음부터 이 구단 선수는 알아서 입어요.`, "ok", 3500);
-      AB.kitFile = ""; AB.kitFileImg = ""; renderABOpts();
-    });
-  }
+  if (AB.kitNum || AB.kitFile) kp.innerHTML = `<a id="abKitReset">✕ 각자 구단 유니폼으로 되돌리기</a>`;
+  renderKitSave();
   const kr = $("#abKitReset"); if (kr) kr.onclick = () => { AB.kitNum = ""; AB.kitFile = ""; AB.kitFileImg = ""; renderABOpts(); };
   renderABKitThumbs();
   $("#abKitKind").style.display = AB.kitNum || AB.kitFile ? "none" : "";
@@ -2056,7 +2057,7 @@ function renderABKitThumbs() {
   }, 150);
 }
 function renderABSum() {
-  try { renderABKitThumbs(); } catch (_) { /* 무시 */ }
+  try { renderABKitThumbs(); renderKitSave(); } catch (_) { /* 무시 */ }
   const n = abTargets().length;
   $("#abPickSum").textContent = `지금 목록 ${AB.people.length}명 중 ${n}명${AB.total > AB.max ? ` · 목록이 ${AB.total.toLocaleString()}명이라 앞 ${AB.max}명만 보여요` : ""}`;
   renderABCost();
