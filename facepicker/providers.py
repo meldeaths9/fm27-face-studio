@@ -243,7 +243,26 @@ def gen_codex(cfg: dict, prompt: str, photo) -> Image.Image:
     tail = out.strip()[-500:]
     if err is not None:
         raise ProviderError(f"Codex가 그린 그림을 열지 못했어요 ({err}).\n" + tail)
+    lim = codex_limit(out)
+    if lim:
+        raise ProviderError(lim)
     raise ProviderError("Codex가 이미지를 만들지 못했어요.\n" + tail)
+
+
+def codex_limit(out: str) -> str:
+    """ChatGPT 구독의 이미지 한도에 걸렸으면 언제 풀리는지 넣은 안내. 아니면 빈 문자열."""
+    import re as _re
+    if "usage_limit_reached" not in out and "usage limit has been reached" not in out.lower():
+        return ""
+    when = ""
+    m = _re.search(r'resets_at[\\"]*\s*:\s*(\d{9,11})', out)
+    if m:
+        import datetime as _dt
+        t = _dt.datetime.fromtimestamp(int(m.group(1)))
+        ampm = "오전" if t.hour < 12 else "오후"
+        h = t.hour % 12 or 12
+        when = f" {t.month}월 {t.day}일 {ampm} {h}시 {t.minute}분쯤 다시 쓸 수 있어요."
+    return "GPT 구독 그림 한도를 다 썼어요." + when + "\n그 전에 그리려면 그리기 도구를 '웹사이트(제미나이)'나 '내 PC'로 바꿔 주세요."
 
 
 def drawtool_root(cfg: dict | None = None):

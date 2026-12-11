@@ -2107,7 +2107,7 @@ $("#abGo").onclick = async () => {
   if (left && !await confirmBox("새로 그리기", `지난번 그림 ${left}장이 지워져요. 대기열에 넣을 게 있으면 먼저 '보러 가기'에서 넣어 주세요.\n\n지우고 새로 그릴까요?`, "지우고 시작", true)) return;
   if (pr.kind === "paid" && !await confirmBox("요금 확인", `${list.length}명을 그려요. 예상 요금은 약 ${won(pr.won * list.length)}원이에요.\n\n요금은 API 키에 연결한 결제에서 빠져나가요. 시작할까요?`, "시작")) return;
   if (!await abTplCheck()) return;
-  AB.freeWarned = false;
+  AB.freeWarned = false; AB.limitWarned = false;
   const r = await call("batch_start", list, AB.task, { site: $("#abWebSite").value, local_model: AB.localModel || "std", engine: abEngId(), kit_kind: AB.kitKind, use_kit: $("#abKit").checked, ref: $("#abRef").checked, extra: "", action: $("#abAction").value, banner: "none", deco: {}, kit_num: AB.kitNum, kit_num_kind: AB.kitNumKind, kit_file: AB.kitFile || "" });
   if (!r) return;
   if (r.error === "need_key") { toast("연결 정보가 없어요. 설정에서 넣어 주세요.", "err"); $("#abModal").classList.remove("on"); openSettings(r.engine); return; }
@@ -2304,6 +2304,7 @@ async function pollAB() {
   const st = await call("batch_status");
   if (st) renderABRun(st);
   if (st && !st.running) stopABPoll();
+  if (st) renderABRunLimit(st);
   if (st && !AB.freeWarned && st.items.some((i) => i.status === "fail" && (i.err || "").includes("무료 키로는"))) {
     AB.freeWarned = true;
     await call("batch_stop");
@@ -2313,6 +2314,16 @@ async function pollAB() {
       $("#abNew").click();
       setTimeout(() => setABStep(1), 300);
     }
+  }
+}
+async function renderABRunLimit(st) {
+  const f = st.items.find((i) => i.status === "fail" && (i.err || "").includes("그림 한도를 다 썼어요"));
+  if (!f || AB.limitWarned) return;
+  AB.limitWarned = true;
+  await call("batch_stop");                     // 남은 사람으로 사용량을 더 쓰지 않게 바로 멈춤
+  if (await confirmBox("GPT 구독 그림 한도를 다 썼어요", f.err, "그리기 도구 다시 고르기", false, "닫기")) {
+    $("#abNew").click();
+    setTimeout(() => setABStep(1), 300);
   }
 }
 async function renderABRun(st) {
