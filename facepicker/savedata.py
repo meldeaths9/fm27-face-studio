@@ -149,10 +149,14 @@ def _relax_unique_ids() -> None:
             return
         orig = _pr.closing_person_header
 
-        def relaxed(game_db, pid, start, end, floor, ceil, *, allocated_uid_minimum):
-            r = orig(game_db, pid, start, end, floor, ceil, allocated_uid_minimum=allocated_uid_minimum)
+        def relaxed(game_db, pid, start, end, floor, ceil, *args, **kwargs):
+            # fmsave 가 새 인자를 더해도(0.18: next_header_offset) 그대로 넘겨서 원래 방법은 안 깨지게
+            r = orig(game_db, pid, start, end, floor, ceil, *args, **kwargs)
             if r is not None:
                 return r
+            allocated_uid_minimum = kwargs.get("allocated_uid_minimum")
+            if allocated_uid_minimum is None:
+                return None
             needle = struct.pack("<I", pid + 1)
             found = []
             h = game_db.find(needle, start, end)
@@ -163,8 +167,14 @@ def _relax_unique_ids() -> None:
                 h = game_db.find(needle, h + 1, end)
             return _ps.ClosingPersonHeader(found[0][0], found[0][1]) if len(found) == 1 else None
 
-        relaxed._fs_relaxed = True
-        _pr.closing_person_header = relaxed
+        def safe(*args, **kwargs):
+            try:
+                return relaxed(*args, **kwargs)
+            except TypeError:  # 보정이 fmsave 와 안 맞으면 원래 함수로 — 세이브 읽기 전체가 멈추지 않게
+                return orig(*args, **kwargs)
+
+        safe._fs_relaxed = True
+        _pr.closing_person_header = safe
     except Exception as e:  # noqa: BLE001 — fmsave 구조가 바뀌면 원래대로
         log.info("에디터 선수 UID 보정 못 함: %s", e)
 

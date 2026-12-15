@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.18"
+VERSION = "2.0.19"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -511,13 +511,16 @@ class Api:
                     log.info("graphics 폴더를 세이브 옆으로 맞춤: %s", self._cfg.graphics_dir)
                 self._cfg.save()
             return
+        try:
+            stamp = (str(p), p.stat().st_size, p.stat().st_mtime)
+        except OSError:
+            return
         if not force:
             if not self._cfg.follow_save:
                 return      # 자동 읽기는 끔: 사용자가 버튼을 누를 때만 읽는다
-            try:
-                if p.stat().st_mtime < self._started:
-                    return  # 켜져 있어도 프로그램을 켠 뒤 게임에서 새로 저장한 것만 읽는다
-            except OSError:
+            # '최근 세이브 따라가기'를 켰으면 프로그램을 켜기 전에 저장한 세이브도 읽는다.
+            # 다만 읽다 실패한 그 세이브(같은 크기·시각)는 게임에서 다시 저장할 때까지 5초마다 되풀이하지 않는다.
+            if stamp == getattr(self, "_failed_save", None):
                 return
         self._reading = {"active": True, "path": str(p), "started": _t.time(), "error": ""}
         try:
@@ -528,9 +531,11 @@ class Api:
                 log.info("graphics 폴더를 세이브 옆으로 맞춤: %s", self._cfg.graphics_dir)
             self._cfg.save()
             self._reading["error"] = ""
+            self._failed_save = None
         except Exception as e:  # noqa: BLE001
             log.error("세이브 자동 읽기 실패: %s\n%s", p, traceback.format_exc())
             self._reading["error"] = f"{type(e).__name__}: {e}"
+            self._failed_save = stamp
         finally:
             self._reading["active"] = False
 
