@@ -36,6 +36,17 @@ def graphics_root(path: str) -> str:
     return str(Path(*parts[: i + 1]))
 
 
+def graphics_for_save(save: str) -> str:
+    """세이브가 '…\\Football Manager 27\\games\\x.fm' 이면 그 옆 graphics 폴더. 아니면 빈 문자열."""
+    try:
+        p = Path(save)
+        if p.parent.name.casefold() == "games" and p.parent.parent.is_dir():
+            return str(p.parent.parent / "graphics")
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
 def pack_sort_key(name: str) -> str:
     return str(name).casefold()
 FM_FOLDER_NAME = "Football Manager 27"
@@ -185,7 +196,26 @@ class Settings:
             self.pack_move_from = self.graphics_dir
             self.graphics_dir = fixed
             self.save()
+        if self.graphics_from_save():
             self.save()
+            self.save()
+
+    def graphics_from_save(self) -> bool:
+        """설정한 graphics 폴더가 없는데 세이브는 다른 곳(예: D 드라이브)에 있으면, 세이브 옆 graphics 로 맞춘다."""
+        try:
+            if self.graphics_dir and Path(self.graphics_dir).parent.is_dir():
+                return False
+        except (OSError, ValueError):
+            pass
+        g = graphics_for_save(getattr(self, "last_save", "") or "")
+        if not g or Path(g) == Path(self.graphics_dir or "."):
+            return False
+        try:
+            Path(g).mkdir(exist_ok=True)
+        except OSError:
+            return False
+        self.graphics_dir = g
+        return True
 
     def save(self) -> None:
         import threading

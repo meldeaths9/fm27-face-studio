@@ -26,7 +26,7 @@ from .people import People, plain
 from .settings import Settings, app_data_dir
 from .style import STYLE_LABELS, Deco, decorate
 
-VERSION = "2.0.17"
+VERSION = "2.0.18"
 DISPLAY_MAX = 1600   # 화면에 보낼 편집용 사진 최대 크기
 log = logging.getLogger("api")
 
@@ -120,6 +120,9 @@ def _safe(fn):
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001
             if fn.__name__ in _WRITE_FNS and _write_blocked(e):
+                g = Path(getattr(getattr(self, "_cfg", None), "graphics_dir", "") or ".")
+                if not g.parent.is_dir():          # 폴더가 아예 없으면 랜섬웨어가 아니라 경로 문제
+                    return {"error": f"graphics 폴더를 찾지 못했어요:\n{g}\n\n설정 → 일반 → graphics 폴더에서 FM27 사용자 폴더 안의 graphics를 골라 주세요.", "blocked": True}
                 log.error("%s 실패 (문서 폴더 쓰기 막힘?): %s", fn.__name__, e)
                 return {"error": WRITE_BLOCKED, "blocked": True}
             log.error("%s 실패\n%s", fn.__name__, traceback.format_exc())
@@ -504,6 +507,8 @@ class Api:
             if self._people.save != str(p) or not self._people.items:
                 self._people.set(cache)
                 self._cfg.last_save = str(p)
+                if self._cfg.graphics_from_save():
+                    log.info("graphics 폴더를 세이브 옆으로 맞춤: %s", self._cfg.graphics_dir)
                 self._cfg.save()
             return
         if not force:
@@ -519,6 +524,8 @@ class Api:
             data = self._read_save(p)
             self._people.set(data)
             self._cfg.last_save = str(p)
+            if self._cfg.graphics_from_save():
+                log.info("graphics 폴더를 세이브 옆으로 맞춤: %s", self._cfg.graphics_dir)
             self._cfg.save()
             self._reading["error"] = ""
         except Exception as e:  # noqa: BLE001
@@ -963,7 +970,8 @@ class Api:
             t.unlink()
             out.append("graphics 폴더 쓰기: 됨")
         except Exception as e:  # noqa: BLE001
-            out.append(f"graphics 폴더 쓰기: 안 됨 ({type(e).__name__}) — 랜섬웨어 방지(제어된 폴더 액세스) 의심")
+            why = "graphics 폴더가 없음 — 경로 확인" if not Path(c.graphics_dir).is_dir() else "랜섬웨어 방지(제어된 폴더 액세스) 의심"
+            out.append(f"graphics 폴더 쓰기: 안 됨 ({type(e).__name__}) — {why}")
         out.append("\n== 설정 (API 키 제외) ==\n" + json.dumps(safe, ensure_ascii=False, indent=1, default=str))
         try:
             st = gamesetup.status(c.game_dir)
@@ -1230,6 +1238,8 @@ class Api:
             data = self._read_save(p)
         self._people.set(data)
         self._cfg.last_save = str(p)
+        if self._cfg.graphics_from_save():
+            log.info("graphics 폴더를 세이브 옆으로 맞춤: %s", self._cfg.graphics_dir)
         current = savedata.last_saved_game()
         if current and Path(current) != p:
             self._cfg.follow_save = False     # 게임의 현재 세이브와 다른 걸 직접 골랐음
